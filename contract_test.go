@@ -111,6 +111,12 @@ func TestCompatibleTemplate(t *testing.T) {
 	if strings.TrimSpace(string(b)) != old {
 		t.Fatal("init replaced an intact older template")
 	}
+	// Simulate a crash between writing the new file and updating the template hash.
+	must(os.WriteFile(filepath.Join(root, "AGENTS.md"), []byte(block+"\n"), 0600))
+	checkCall(t, root, 0, "init")
+	if v := checkCall(t, root, 0, "status"); len(arr(v["issues"])) != 0 {
+		t.Fatal(v)
+	}
 }
 func TestConcurrentPublish(t *testing.T) {
 	root := t.TempDir()

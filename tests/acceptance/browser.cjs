@@ -132,13 +132,15 @@ async function history(page) {
   await main.getByRole('heading', {name: 'Изменения'}).waitFor()
   assert.match(await main.innerText(), /КОНТРОЛЬНОЕ\s+ОБНОВЛЕНИЕ/)
   await main.getByRole('link', { name: 'Открыть до изменения' }).click()
-  await main.getByRole('link', {name: 'Прошлая редакция'}).waitFor()
+  const pinned = main.getByRole('link', {name: /^(Прошлая|Закреплённая) редакция$/})
+  await pinned.waitFor()
+  assert.match(page.url(), /#BRD\?at=.+$/)
   const old = page.url()
   publish([{op: 'update', id: 'BRD', set: {body: '# НОВАЯ РЕДАКЦИЯ'}}])
   await page.waitForTimeout(1600)
   assert.equal(page.url(), old)
   assert.ok(!(await main.innerText()).includes('НОВАЯ РЕДАКЦИЯ'))
-  await main.getByRole('link', {name: 'Прошлая редакция'}).click()
+  await pinned.click()
   await main.getByRole('heading', {name: 'НОВАЯ РЕДАКЦИЯ'}).waitFor()
 }
 

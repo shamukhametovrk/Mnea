@@ -222,7 +222,7 @@ func instructions(root string) (data []byte, hash, state string) {
 	return b, digest(b), state
 }
 func (r *request) storedState(b []byte, state string) string {
-	if state == "missing" || r.templateHash == digest([]byte(block)) {
+	if state == "missing" || state == "ok" || r.templateHash == digest([]byte(block)) {
 		return state
 	}
 	s := strings.ReplaceAll(string(b), "\r\n", "\n")
@@ -294,11 +294,12 @@ func (r *request) initProject() M {
 		if !dry {
 			if action != "unchanged" {
 				installInstructions(r.root, from, next)
-				if r.templateHash != digest([]byte(block)) {
-					r.templateHash = digest([]byte(block))
-					run(tx, "UPDATE project SET instructions_hash=?", r.templateHash)
-				}
 				checkpoint("after-instructions")
+			}
+			// A previous run may have installed the exact new block just before interruption.
+			if (action != "unchanged" || state == "ok") && r.templateHash != digest([]byte(block)) {
+				r.templateHash = digest([]byte(block))
+				run(tx, "UPDATE project SET instructions_hash=?", r.templateHash)
 			}
 			if b, h, s := instructions(r.root); h != to || r.storedState(b, s) != "ok" {
 				conflict("AGENTS.md изменился во время записи.")

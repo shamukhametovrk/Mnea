@@ -133,6 +133,24 @@ class Release(Notes):
         self.assertEqual(self.data("show", "SRC-001", "--asset", cwd=target), expected)
         self.assertNotEqual(self.data("show", "SRC-001", "--asset"), expected)
 
+    @unittest.skipUnless(os.name == "nt" and (EXE.parent / "Backup-Docs.ps1").exists(),
+                         "Requires an unpacked Windows release")
+    def test_packaged_backup_script(self):
+        pending = self.example("attach")["data"]["plan"]
+        target = self.root.parent / "Копия при открытом просмотре"
+        shell = shutil.which("pwsh") or shutil.which("powershell")
+        cmd = [shell, "-NoProfile", "-NonInteractive", "-File", EXE.parent / "Backup-Docs.ps1",
+               "-Root", self.root, "-Destination", target]
+        with self.view():
+            first = subprocess.run(cmd, capture_output=True, timeout=45)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            duplicate = subprocess.run(cmd, capture_output=True, timeout=45)
+            self.assertNotEqual(duplicate.returncode, 0)
+        for args in [("check",), ("history",), ("show","ART-001","--asset"),
+                     ("show","SRC-001","--asset","--plan",pending)]:
+            self.assertEqual(self.cli(*args), self.cli(*args,cwd=target))
+        self.assertEqual(self.agents.read_bytes(),(target / "AGENTS.md").read_bytes())
+
     def test_future_version(self):
         with closing(sqlite3.connect(self.db)) as db:
             db.execute("PRAGMA user_version = 2147483647")
