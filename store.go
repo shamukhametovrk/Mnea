@@ -90,6 +90,10 @@ func (r *request) show(s snapshot) M {
 	}
 	items := []M{}
 	var mentions []mention
+	var edges []M
+	if r.has("context") {
+		edges = s.edges()
+	}
 	if !r.has("asset") {
 		mentions = s.mentions()
 	}
@@ -107,6 +111,9 @@ func (r *request) show(s snapshot) M {
 			return M{"id": id, "encoding": enc, "content": content}
 		}
 		entry := M{"record": d.fields}
+		if r.has("context") {
+			entry["context"] = s.graph(id, edges, 1, "both")
+		}
 		if state := d.state(); state != "" {
 			entry["state"] = state
 		}

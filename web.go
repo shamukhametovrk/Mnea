@@ -70,7 +70,7 @@ func (r *request) view() M {
 			}
 			for _, a := range v {
 				args = append(args, "--"+k)
-				if k != "asset" && k != "mentions" {
+				if k != "asset" && k != "context" && k != "mentions" {
 					args = append(args, a)
 				}
 			}

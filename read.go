@@ -66,7 +66,10 @@ func (r *request) trace(s snapshot) M {
 	if !slices.Contains([]string{"", "in", "out", "both"}, direction) {
 		usage("Направление in, out или both.")
 	}
-	edges := s.edges()
+	return s.graph(id, s.edges(), depth, direction)
+}
+
+func (s snapshot) graph(id string, edges []M, depth int, direction string) M {
 	result := []M{}
 	nodes := []M{}
 	seen := map[string]int{id: 0}

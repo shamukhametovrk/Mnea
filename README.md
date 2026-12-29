@@ -44,7 +44,8 @@ docs view
 | Проверить проект и инструкции | `docs status --json` |
 | Посмотреть схему требования | `docs schema REQ` |
 | Найти материалы | `docs find "карточки за вчера"` |
-| Прочитать требование и связи | `docs show REQ-001` и `docs trace REQ-001 --depth 2` |
+| Прочитать требование и прямые связи | `docs show REQ-001 --context` |
+| Пройти на два уровня в обе стороны | `docs trace REQ-001 --depth 2` |
 | Найти открытые вопросы | `docs find --state open` |
 | Проверить целостность | `docs check` |
 | Подготовить и проверить план | `docs plan changes.yaml --json` и `docs plan --show PLAN` |

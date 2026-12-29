@@ -32,14 +32,15 @@ function response(request,state) {
   if(cmd==='history')return reply({items:[{time:'2026-12-29T10:30:00Z',ids:['REQ-014'],revision:'r2',parent:'r1'}],next_cursor:null})
   if(cmd==='diff')return reply({changes:state.diff||[{id:'REQ-014',fields:[{field:'statement',before:'Старая редакция',after:'Новая редакция'}]}]},args[1])
   if(!entry)return {ok:false,issues:[{code:'NOT_FOUND'}]}
-  if(cmd==='show'){
+  if(cmd==='show'&&!p.has('context')){
     if(p.has('asset'))return reply({id,encoding:'utf8',content:assets[id]})
     return reply({items:args.map(addr=>({record:map[addr],terms:[{id:'TERM-001',match:'холсте',title:'Холст',definition:'Рабочая область'}],asset:assets[addr]?{file:map[addr].file,bytes:assets[addr].length}:undefined}))})
   }
-  if(cmd==='trace'){
+  if(cmd==='trace'||p.has('context')){
     if(p.has('mentions'))return reply({mentions:[{id:'REQ-014',match:'холсте',snippet:'На вчерашнем холсте'}]})
     const edges=rows.flatMap(r=>[...(r.related_to||[]).map((target,i)=>({source:r.id,target,field:'/related_to/'+i})),...['resolved_by','withdrawn_by'].filter(k=>r[k]).map(k=>({source:r.id,target:r[k],field:'/'+k}))]).filter(e=>e.source===id||e.target===id)
     const nodes=[...new Set([id,...edges.flatMap(e=>[e.source,e.target])])].map(ref=>({id:ref,title:title(map[ref])}))
+    if(cmd==='show')return reply({items:[{record:entry,context:{edges,nodes},terms:[{id:'TERM-001',match:'холсте',title:'Холст',definition:'Рабочая область'}]}]})
     return reply({edges,nodes})
   }
   throw Error(cmd)

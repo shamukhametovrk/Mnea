@@ -53,8 +53,20 @@ func TestContract(t *testing.T) {
 	p := str(preview["plan"])
 	checkCall(t, root, 0, "plan", "--show", p)
 	checkCall(t, root, 0, "show", "ART-001", "--plan", p, "--asset")
+	previewItems := arr(obj(checkCall(t, root, 0, "show", "REQ-001", "GUIDE-001", "--context", "--plan", p)["data"])["items"])
+	graph := obj(obj(previewItems[0])["context"])
+	if len(arr(graph["nodes"])) != 6 || len(arr(graph["edges"])) != 5 || len(arr(obj(obj(previewItems[1])["context"])["nodes"])) != 1 {
+		t.Fatal(previewItems)
+	}
+	checkCall(t, root, 2, "show", "ART-001", "--context", "--asset")
 	checkCall(t, root, 4, "show", "REQ-001")
-	checkCall(t, root, 0, "apply", p)
+	published := str(checkCall(t, root, 0, "apply", p)["revision"])
+	result := checkCall(t, root, 0, "show", "REQ-001", "--at", published, "--context")
+	item := obj(arr(obj(result["data"])["items"])[0])
+	trace := checkCall(t, root, 0, "trace", "REQ-001", "--at", published)
+	if string(asJSON(item["context"])) != string(asJSON(trace["data"])) || string(asJSON(item)) != string(asJSON(previewItems[0])) {
+		t.Fatal(item, trace)
+	}
 	checkCall(t, root, 0, "apply", p)
 	checkCall(t, root, 6, "plan", tmp)
 	checkCall(t, root, 0, "check")

@@ -87,7 +87,7 @@ var commands = map[string]command{
 	"schema":  {"NAME", "schema REQ", "Имена: change, record, response, BRD, BR, BRL, UC, REQ, TERM, ARCH, ART, SRC, QST, GUIDE.", "", 1, 1},
 	"view":    {"[REF] [--port N] [--no-open]", "view BRD --no-open", "Открыть BRD или запись в браузере. Порт выбирается автоматически. Для остановки нажмите Ctrl+C.", "port no-open", 0, 1},
 	"find":    {"[QUERY] [--type TYPE] [--kind KIND] [--state STATE] [--limit N] [--cursor TOKEN] [--at REV]", "find карточки --type REQ", "Поиск. Без запроса выводит список. --type можно повторять. Лимит по умолчанию 20 (1–100).", "type kind state limit cursor at", 0, 1},
-	"show":    {"REF... [--at REV | --plan PLAN] [--asset]", "show BRD", "Чтение в указанном порядке. --asset читает один оригинал.", "asset at plan", 1, 1000000},
+	"show":    {"REF... [--at REV | --plan PLAN] [--asset | --context]", "show REQ-001 --context", "Чтение в указанном порядке. --context добавляет прямые связи в обе стороны. --asset читает один оригинал.", "asset context at plan", 1, 1000000},
 	"trace":   {"REF [--direction in|out|both] [--depth N] [--mentions] [--at REV]", "trace TERM-001 --mentions", "Связи в обе стороны, по умолчанию один переход (1–5). Для TERM можно запросить упоминания.", "direction depth mentions at", 1, 1},
 	"check":   {"[--at REV]", "check --json", "Проверить все записи и связи.", "at", 0, 0},
 	"plan":    {"FILE | - | --show PLAN", "plan change.yaml --json", "Проверить YAML/JSON и подготовить изменение на 24 часа. - читает stdin. --show открывает готовый план.", "show", 0, 1},
@@ -126,7 +126,7 @@ func (r *request) parse(tokens []string) {
 			usage("Неизвестный или повторный параметр " + t)
 		}
 		val := "true"
-		if !slices.Contains([]string{"json", "no-open", "dry-run", "asset", "mentions"}, k) {
+		if !slices.Contains([]string{"json", "no-open", "dry-run", "asset", "context", "mentions"}, k) {
 			i++
 			if i >= len(tokens) || tokens[i] == "" || strings.HasPrefix(tokens[i], "--") {
 				usage("Ожидается значение " + t)
@@ -138,7 +138,7 @@ func (r *request) parse(tokens []string) {
 	if len(r.args) < c.min || len(r.args) > c.max || r.cmd == "plan" && (r.has("show") == (len(r.args) == 1)) {
 		usage("Синтаксис: docs " + r.cmd + " " + c.syntax)
 	}
-	if r.has("at") && r.has("plan") || r.has("asset") && len(r.args) != 1 || r.has("mentions") && (r.has("depth") || r.has("direction")) {
+	if r.has("at") && r.has("plan") || r.has("asset") && (len(r.args) != 1 || r.has("context")) || r.has("mentions") && (r.has("depth") || r.has("direction")) {
 		usage("Несовместимые параметры")
 	}
 }

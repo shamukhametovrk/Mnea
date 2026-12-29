@@ -1,6 +1,6 @@
 import DOMPurify from 'dompurify'
 import {marked} from 'marked'
-import type {Doc,Entry,Graph,Snapshot,Term} from './model'
+import type {Doc,Entry,Graph,Items,Snapshot,Term} from './model'
 import {externalLink,html,idGroup,icon,kinds,Markup,row,Route,trusted,validId} from './ui'
 
 // The Markdown parser never emits images or raw HTML. Only deliberate user clicks may leave the reader.
@@ -120,9 +120,8 @@ async function mentions(page:Snapshot,route:Route) {
 export async function documentPage(page:Snapshot,route:Route){
   const id=route.path
   const group=idGroup(id)
-  const [entry]=await page.entries(id)
-  const {record:d}=entry
-  const graph=await page.read<Graph>('trace',[id])
+  const [entry]=(await page.read<Items<Entry & {context:Graph}>>('show',[id],{context:'true'})).items
+  const {record:d,context:graph}=entry
   const extra=group==='TERM'?await mentions(page,route):undefined
   return {entry,graph,body:html`${entry.state&&html`<small>${kinds[entry.state]}</small>`}${textOf(d,route)}${extra}`}
 }

@@ -176,7 +176,8 @@
           "additionalProperties": true
         },
         "state": {"type": "string","enum": ["open","resolved","withdrawn"]},
-        "asset": {"$ref": "#/definitions/asset"}
+        "asset": {"$ref": "#/definitions/asset"},
+        "context": {"$ref": "#/definitions/graph"}
       },
       "required": ["record"],
       "additionalProperties": true
@@ -339,17 +340,18 @@
         }
       ]
     },
+    "graph": {
+      "type": "object",
+      "properties": {
+        "nodes": {"type": "array","items": {"$ref": "#/definitions/node"},"minItems": 1},
+        "edges": {"type": "array","items": {"$ref": "#/definitions/edge"}}
+      },
+      "required": ["nodes","edges"],
+      "additionalProperties": true
+    },
     "trace": {
       "oneOf": [
-        {
-          "type": "object",
-          "properties": {
-            "nodes": {"type": "array","items": {"$ref": "#/definitions/node"},"minItems": 1},
-            "edges": {"type": "array","items": {"$ref": "#/definitions/edge"}}
-          },
-          "required": ["nodes","edges"],
-          "additionalProperties": true
-        },
+        {"$ref": "#/definitions/graph"},
         {
           "type": "object",
           "properties": {"mentions": {"type": "array","items": {"$ref": "#/definitions/mention"}}},
