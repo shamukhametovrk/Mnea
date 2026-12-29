@@ -1,0 +1,259 @@
+package main
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+const version = "0.1.0"
+
+type M = map[string]any
+type request struct {
+	templateHash   string
+	cmd, root, rev string
+	args           []string
+	flags          map[string][]string
+	issues         []M
+	tx             *sql.Tx
+	seq            int
+	serve          func()
+}
+type failure struct {
+	status int
+	issues []M
+}
+
+func issue(code, msg string) M          { return M{"severity": "error", "code": code, "message": msg} }
+func fail(status int, code, msg string) { panic(failure{status, []M{issue(code, msg)}}) }
+func usage(msg string)                  { fail(2, "USAGE", msg) }
+func (r *request) warn(code, msg string) {
+	r.issues = append(r.issues, M{"severity": "warning", "code": code, "message": msg})
+}
+func must(err error) {
+	if err == nil {
+		return
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		fail(4, "NOT_FOUND", "Запись или редакция не найдена.")
+	}
+	if strings.Contains(err.Error(), "SQLITE_BUSY") || strings.Contains(err.Error(), "SQLITE_LOCKED") {
+		fail(7, "BUSY", err.Error())
+	}
+	fail(7, "IO_ERROR", err.Error())
+}
+func str(v any) string    { s, _ := v.(string); return s }
+func arr(v any) []any     { a, _ := v.([]any); return a }
+func obj(v any) M         { m, _ := v.(M); return m }
+func asJSON(v any) []byte { b, e := json.Marshal(v); must(e); return b }
+func nullable(v string) any {
+	if v == "" {
+		return nil
+	}
+	return v
+}
+func (r *request) flag(k string) string {
+	if len(r.flags[k]) == 0 {
+		return ""
+	}
+	return r.flags[k][0]
+}
+func (r *request) has(k string) bool { return len(r.flags[k]) != 0 }
+func (r *request) number(k string, d, lo, hi int) int {
+	if !r.has(k) {
+		return d
+	}
+	n, e := strconv.Atoi(r.flag(k))
+	if e != nil || n < lo || n > hi {
+		usage(fmt.Sprintf("--%s от %d до %d", k, lo, hi))
+	}
+	return n
+}
+
+type command struct {
+	syntax, example, description, flags string
+	min, max                            int
+}
+
+var commands = map[string]command{
+	"init":    {"[--dry-run]", "init --dry-run", "Подготовить текущую папку. --dry-run только показывает будущие действия.", "dry-run", 0, 0},
+	"status":  {"", "status --json", "Корень, состояние инструкций, текущая редакция, число открытых вопросов и следующий BR.", "", 0, 0},
+	"schema":  {"NAME", "schema REQ", "Имена: change, record, response, BRD, BR, BRL, UC, REQ, TERM, ARCH, ART, SRC, QST, GUIDE.", "", 1, 1},
+	"view":    {"[REF] [--port N] [--no-open]", "view BRD --no-open", "Открыть BRD или запись в браузере. Порт выбирается автоматически. Для остановки нажмите Ctrl+C.", "port no-open", 0, 1},
+	"find":    {"[QUERY] [--type TYPE] [--kind KIND] [--state STATE] [--limit N] [--cursor TOKEN] [--at REV]", "find карточки --type REQ", "Поиск. Без запроса выводит список. --type можно повторять. Лимит по умолчанию 20 (1–100).", "type kind state limit cursor at", 0, 1},
+	"show":    {"REF... [--at REV | --plan PLAN] [--asset]", "show BRD", "Чтение в указанном порядке. --asset читает один оригинал.", "asset at plan", 1, 1000000},
+	"trace":   {"REF [--direction in|out|both] [--depth N] [--mentions] [--at REV]", "trace TERM-001 --mentions", "Связи в обе стороны, по умолчанию один переход (1–5). Для TERM можно запросить упоминания.", "direction depth mentions at", 1, 1},
+	"check":   {"[--at REV]", "check --json", "Проверить все записи и связи.", "at", 0, 0},
+	"plan":    {"FILE | - | --show PLAN", "plan change.yaml --json", "Проверить YAML/JSON и подготовить изменение на 24 часа. - читает stdin. --show открывает готовый план.", "show", 0, 1},
+	"apply":   {"PLAN", "apply p_example", "После подтверждения владельца сохранить ровно одну редакцию. При потере ответа повторите тот же идентификатор.", "", 1, 1},
+	"history": {"[REF] [--limit N] [--cursor TOKEN]", "history BRD", "Последние изменения, по умолчанию 20 (1–100).", "limit cursor", 0, 1},
+	"diff":    {"FROM TO [REF]", "diff r_example current BRD", "Сравнить редакции или один материал между ними.", "", 2, 3},
+}
+
+func help(name string) {
+	if name == "" {
+		fmt.Println("docs", version, "· управление проектной документацией\nВ корне выполните docs init, затем docs view.\nКоманды: init status schema view find show trace check plan apply history diff\nСправка: docs COMMAND --help · docs --version")
+		return
+	}
+	c := commands[name]
+	fmt.Printf("docs %s %s [--root DIR] [--json]\n%s\nПример: docs %s\nПо умолчанию используется текущая редакция. --root задаёт точный корень.\nКоды выхода: 1 сбой, 2 ввод, 3 проект, 4 не найдено, 5 данные, 6 конфликт, 7 ресурс.\n", name, c.syntax, c.description, c.example)
+}
+func (r *request) parse(tokens []string) {
+	c, ok := commands[r.cmd]
+	if !ok {
+		usage("Неизвестная команда. Выполните docs --help.")
+	}
+	r.flags = map[string][]string{}
+	stop := false
+	for i := 0; i < len(tokens); i++ {
+		t := tokens[i]
+		if !stop && t == "--" {
+			stop = true
+			continue
+		}
+		if stop || !strings.HasPrefix(t, "-") || t == "-" {
+			r.args = append(r.args, t)
+			continue
+		}
+		k := strings.TrimPrefix(t, "--")
+		if k == t || !slices.Contains(strings.Fields(c.flags+" root json"), k) || r.has(k) && k != "type" {
+			usage("Неизвестный или повторный параметр " + t)
+		}
+		val := "true"
+		if !slices.Contains([]string{"json", "no-open", "dry-run", "asset", "mentions"}, k) {
+			i++
+			if i >= len(tokens) || tokens[i] == "" || strings.HasPrefix(tokens[i], "--") {
+				usage("Ожидается значение " + t)
+			}
+			val = tokens[i]
+		}
+		r.flags[k] = append(r.flags[k], val)
+	}
+	if len(r.args) < c.min || len(r.args) > c.max || r.cmd == "plan" && (r.has("show") == (len(r.args) == 1)) {
+		usage("Синтаксис: docs " + r.cmd + " " + c.syntax)
+	}
+	if r.has("at") && r.has("plan") || r.has("asset") && len(r.args) != 1 || r.has("mentions") && (r.has("depth") || r.has("direction")) {
+		usage("Несовместимые параметры")
+	}
+}
+func (r *request) execute(tokens []string) (out M, status int) {
+	out = M{"v": 1, "command": nullable(r.cmd), "ok": false, "data": nil}
+	r.issues = []M{}
+	defer func() {
+		if x := recover(); x != nil {
+			if e, ok := x.(failure); ok {
+				status = e.status
+				r.issues = append(r.issues, e.issues...)
+			} else {
+				status = 1
+				r.issues = append(r.issues, issue("INTERNAL", fmt.Sprint(x)))
+			}
+			out["data"] = nil
+		}
+		out["issues"] = r.issues
+		out["revision"] = nullable(r.rev)
+	}()
+	r.parse(tokens)
+	out["data"] = r.run()
+	out["ok"] = true
+	return
+}
+func (r *request) run() M {
+	if r.cmd == "schema" {
+		name := r.args[0]
+		return M{"name": name, "schema": schema(name)}
+	}
+	r.root = resolve(r.flag("root"), r.cmd == "init")
+	if r.cmd == "init" {
+		return r.initProject()
+	}
+	write := r.cmd == "apply" || r.cmd == "plan" && !r.has("show")
+	db := openStore(r.root, write)
+	defer db.Close()
+	tx, e := db.Begin()
+	must(e)
+	r.tx = tx
+	defer tx.Rollback()
+	r.verify(false)
+	r.selectRev(r.flag("at"))
+	var data M
+	switch r.cmd {
+	case "status":
+		data = r.status()
+	case "view":
+		data = r.view()
+	case "show":
+		if r.has("plan") {
+			data = r.work()
+		} else {
+			data = r.show(r.snapshot())
+		}
+	default:
+		data = r.work()
+	}
+	must(tx.Commit())
+	return data
+}
+func printHuman(r *request, out M) {
+	for _, i := range r.issues {
+		fmt.Fprintln(os.Stderr, i["code"], i["message"], str(i["id"]), str(i["field"]), str(i["target"]))
+	}
+	data := obj(out["data"])
+	if data == nil {
+		return
+	}
+	switch r.cmd {
+	case "schema":
+		data = obj(data["schema"])
+	case "view":
+		fmt.Println(data["url"])
+		return
+	case "show":
+		if r.has("asset") {
+			fmt.Print(data["content"])
+			return
+		}
+	case "find":
+		for _, v := range data["items"].([]M) {
+			fmt.Printf("%s  %s\n%s\n", v["id"], v["title"], v["snippet"])
+		}
+		return
+	}
+	b, _ := json.MarshalIndent(data, "", "  ")
+	fmt.Println(string(b))
+}
+func main() {
+	argv := os.Args[1:]
+	if len(argv) == 0 || argv[0] == "--help" {
+		help("")
+		return
+	}
+	if argv[0] == "--version" {
+		fmt.Println("docs", version, "· CLI v1")
+		return
+	}
+	if _, ok := commands[argv[0]]; ok && len(argv) == 2 && argv[1] == "--help" {
+		help(argv[0])
+		return
+	}
+	r := &request{cmd: argv[0]}
+	out, n := r.execute(argv[1:])
+	flags := argv[1:]
+	if end := slices.Index(flags, "--"); end >= 0 {
+		flags = flags[:end]
+	}
+	if slices.Contains(flags, "--json") {
+		fmt.Println(string(asJSON(out)))
+	} else {
+		printHuman(r, out)
+	}
+	if n == 0 && r.serve != nil {
+		r.serve()
+	}
+	os.Exit(n)
+}
