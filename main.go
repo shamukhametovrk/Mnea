@@ -11,10 +11,11 @@ import (
 	"strings"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 type M = map[string]any
 type request struct {
+	input          *input
 	templateHash   string
 	cmd, root, rev string
 	args           []string
@@ -173,6 +174,9 @@ func (r *request) run() M {
 		return r.initProject()
 	}
 	write := r.cmd == "apply" || r.cmd == "plan" && !r.has("show")
+	if r.cmd == "plan" && write {
+		r.input = readInput(r.args[0])
+	}
 	db := openStore(r.root, write)
 	defer db.Close()
 	tx, e := db.Begin()
@@ -197,6 +201,9 @@ func (r *request) run() M {
 		data = r.work()
 	}
 	must(tx.Commit())
+	if r.cmd == "apply" {
+		checkpoint("after-commit")
+	}
 	return data
 }
 func printHuman(r *request, out M) {

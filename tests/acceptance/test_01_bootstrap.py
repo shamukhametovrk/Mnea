@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from urllib.parse import urlsplit
 
 from harness import Harness, HTTP, tree
@@ -133,8 +135,26 @@ class Bootstrap(Harness):
         self.db.parent.mkdir()
         self.db.write_bytes(b"not a project")
         before = tree(self.root)
-        self.cli("init", rc=3)
-        self.assertEqual(tree(self.root), before)
+        for flags in [("--dry-run",), ()]:
+            self.cli("init", *flags, rc=3, issue="INIT_CONFLICT")
+            self.assertEqual(tree(self.root), before)
+
+    def test_concurrent_setup(self):
+        self.agents.write_bytes(USER)
+        start = Barrier(4)
+
+        def configure(_):
+            start.wait(timeout=5)
+            result = self.cli("init", rc=(0, 7))
+            if not result["ok"]:
+                self.assertIn("BUSY", [i["code"] for i in result["issues"]])
+            return result["ok"]
+
+        with ThreadPoolExecutor(4) as pool:
+            self.assertTrue(any(list(pool.map(configure, range(4)))))
+        self.assertTrue(self.agents.read_bytes().startswith(USER))
+        self.assertEqual(self.agents.read_bytes().count(BEGIN), 1)
+        self.assertEqual(self.data("status")["instructions"], "ok")
 
     def test_view_is_ready_and_port_is_reserved(self):
         self.cli("init")
