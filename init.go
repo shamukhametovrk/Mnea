@@ -119,6 +119,9 @@ func (r *request) verify(pending bool) (original, expected string) {
 	var version int
 	var state, hash string
 	if e := r.tx.QueryRow("PRAGMA user_version").Scan(&version); e != nil || version == 0 {
+		if e != nil && (strings.Contains(e.Error(), "SQLITE_BUSY") || strings.Contains(e.Error(), "SQLITE_LOCKED")) {
+			must(e)
+		}
 		conflict("Нет действительной базы проекта")
 	}
 	if version != 1 {
@@ -218,6 +221,18 @@ func instructions(root string) (data []byte, hash, state string) {
 	}
 	return b, digest(b), state
 }
+func (r *request) storedState(b []byte, state string) string {
+	if state == "missing" || r.templateHash == digest([]byte(block)) {
+		return state
+	}
+	s := strings.ReplaceAll(string(b), "\r\n", "\n")
+	const begin, end = "<!-- docs:begin -->", "<!-- docs:end -->"
+	start, stop := strings.Index(s, begin), strings.Index(s, end)
+	if start >= 0 && stop > start && strings.Count(s, begin) == 1 && strings.Count(s, end) == 1 && digest([]byte(s[start:stop+len(end)])) == r.templateHash {
+		return "ok"
+	}
+	return "modified"
+}
 func (r *request) warnings(b []byte) {
 	if len(b) > 32768 {
 		r.warn("INSTRUCTIONS_SIZE", "AGENTS.md превышает 32 КиБ. Codex может прочесть его не полностью.")
@@ -238,7 +253,7 @@ func (r *request) initProject() M {
 		defer lock.Unlock()
 	}
 	old, from, state := instructions(r.root)
-	if state == "modified" || !utf8.Valid(old) {
+	if state == "modified" && !exists(filepath.Join(r.root, ".docs")) || !utf8.Valid(old) {
 		conflict("Проверьте маркеры и кодировку AGENTS.md. Исходный файл сохранён.")
 	}
 	next := old
@@ -269,6 +284,9 @@ func (r *request) initProject() M {
 		defer tx.Rollback()
 		r.tx = tx
 		original, expected := r.verify(true)
+		if r.storedState(old, state) == "modified" {
+			conflict("Изменён блок AGENTS.md. Проверьте маркеры и содержимое.")
+		}
 		r.selectRev("")
 		if expected != "" && (from != original && from != expected || to != expected) {
 			conflict("Во время настройки изменился AGENTS.md. Сохранён текущий текст.")
@@ -276,9 +294,13 @@ func (r *request) initProject() M {
 		if !dry {
 			if action != "unchanged" {
 				installInstructions(r.root, from, next)
+				if r.templateHash != digest([]byte(block)) {
+					r.templateHash = digest([]byte(block))
+					run(tx, "UPDATE project SET instructions_hash=?", r.templateHash)
+				}
 				checkpoint("after-instructions")
 			}
-			if _, h, s := instructions(r.root); h != to || s != "ok" {
+			if b, h, s := instructions(r.root); h != to || r.storedState(b, s) != "ok" {
 				conflict("AGENTS.md изменился во время записи.")
 			}
 			if expected != "" {
@@ -316,13 +338,7 @@ func installInstructions(root, from string, b []byte) {
 }
 func (r *request) status() M {
 	b, _, state := instructions(r.root)
-	if r.templateHash != digest([]byte(block)) {
-		s := strings.ReplaceAll(string(b), "\r\n", "\n")
-		start, end := strings.Index(s, "<!-- docs:begin -->"), strings.Index(s, "<!-- docs:end -->")
-		if start >= 0 && end > start && digest([]byte(s[start:end+len("<!-- docs:end -->")])) == r.templateHash {
-			state = "ok"
-		}
-	}
+	state = r.storedState(b, state)
 	r.warnings(b)
 	if state != "ok" {
 		r.warn("INSTRUCTIONS", "Проверьте блок инструкций в AGENTS.md.")

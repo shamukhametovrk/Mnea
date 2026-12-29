@@ -5,8 +5,9 @@ from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
+import unittest
 
-from harness import SPEC, EXE, Harness, json_file, tree
+from harness import SPEC, EXE, HTTP, Harness, json_file, tree
 from notes import Notes
 from test_04_web import request
 
@@ -28,6 +29,41 @@ class SearchIsolation(Harness):
         self.publish(card("Больничный листок", "Бухгалтер проверяет листки нетрудоспособности."))
         self.assertEqual(self.ids("листок"), ["REQ-004"])
         self.assertEqual(self.ids("карточка"), ["REQ-001"])
+
+
+@unittest.skipUnless((EXE.parent / "example" / ".docs").is_dir(),
+                     "Set DOCS_EXE to the unpacked distribution to test example/")
+class UnpackedDistribution(Harness):
+    def test_fresh_machine(self):
+        package = self.root.parent / "Пакет с примером"
+        shutil.copytree(EXE.parent, package)
+        binary = package / EXE.name
+        project = package / "example"
+        env = dict(os.environ, PATH="")
+        for name in ("GOPATH", "GOROOT", "NODE_PATH", "JAVA_HOME", "PYTHONPATH"):
+            env.pop(name, None)
+
+        def run(folder, command, *args):
+            output = subprocess.run([binary, command, "--json", *args], cwd=folder, env=env,
+                                    capture_output=True, timeout=15)
+            self.assertEqual(output.returncode, 0, output.stdout or output.stderr)
+            return self.decoded(command, output.stdout, True)["data"]
+
+        self.assertEqual(Path(run(self.root, "init")["root"]), self.root)
+        self.assertEqual(run(self.root, "check")["records"], 1)
+        initial = run(project, "check")
+        self.assertEqual(initial["records"], 14)
+        self.assertEqual(initial["links"], 14)
+        self.assertIn("Личные заметки", run(project, "show", "BRD")["items"][0]["record"]["body"])
+        self.assertIn("sequenceDiagram", run(project, "show", "ART-001", "--asset")["content"])
+        for folder in (self.root, project):
+            with self.view(executable=binary, cwd=folder, env=env) as ready:
+                url = ready["data"]["url"]
+                with HTTP.open(url, timeout=5) as page:
+                    self.assertIn("text/html", page.headers["Content-Type"])
+                code, _, body = request(url, "show", "BRD")
+                self.assertEqual(code, 200)
+                self.assertEqual(json.loads(body)["data"], run(folder, "show", "BRD"))
 
 
 class Release(Notes):

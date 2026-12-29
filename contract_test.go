@@ -84,6 +84,34 @@ func TestSourceEncoding(t *testing.T) {
 	}
 	plan(`{"v":1,"base":"REV","changes":[{"op":"create","type":"BRL","set":{"title":"a","title":"b","rule":"test"}}]}`, 2)
 }
+func TestCompatibleTemplate(t *testing.T) {
+	root := t.TempDir()
+	old := block
+	defer func() { block = old }()
+	checkCall(t, root, 0, "init")
+	block = strings.Replace(old, "Начни", "Начинай", 1)
+	if block == old {
+		block = strings.Replace(old, "В этом проекте", "В текущем проекте", 1)
+	}
+	for _, cmd := range []string{"status", "init", "show"} {
+		var args []string
+		if cmd == "show" {
+			args = []string{"BRD"}
+		}
+		result := checkCall(t, root, 0, cmd, args...)
+		if !strings.Contains(string(asJSON(result["issues"])), "TEMPLATE_CHANGED") {
+			t.Fatal(result)
+		}
+		if cmd == "status" && obj(result["data"])["instructions"] != "ok" {
+			t.Fatal(result)
+		}
+	}
+	b, e := os.ReadFile(filepath.Join(root, "AGENTS.md"))
+	must(e)
+	if strings.TrimSpace(string(b)) != old {
+		t.Fatal("init replaced an intact older template")
+	}
+}
 func TestConcurrentPublish(t *testing.T) {
 	root := t.TempDir()
 	rev := str(checkCall(t, root, 0, "init")["revision"])

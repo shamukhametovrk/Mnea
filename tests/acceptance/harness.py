@@ -98,8 +98,9 @@ class Harness(unittest.TestCase):
         return [hit["id"] for hit in self.data("find", *args)["items"]]
 
     @contextmanager
-    def view(self, *args):
-        with subprocess.Popen([EXE, "view", "--no-open", "--json", *args], cwd=self.root,
+    def view(self, *args, executable=EXE, cwd=None, env=None):
+        with subprocess.Popen([executable, "view", "--no-open", "--json", *args],
+                              cwd=cwd or self.root, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               stdin=subprocess.DEVNULL) as proc, ThreadPoolExecutor(1) as pool:
             try:
