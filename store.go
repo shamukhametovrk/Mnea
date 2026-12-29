@@ -63,8 +63,35 @@ func (r *request) snapshot() snapshot {
 	}
 	return r.at(r.seq)
 }
+
+// NULL selects all originals, [] none. The same projection applies to drafts.
+// Writes, full checks and text searches still use complete snapshots.
+func (r *request) assetSelection() any {
+	switch r.cmd {
+	case "show":
+		if !r.recordsOnly {
+			return string(asJSON(r.args))
+		}
+	case "find":
+		if len(r.args) != 0 && strings.TrimSpace(r.args[0]) != "" {
+			return nil
+		}
+	case "trace":
+		if r.has("mentions") {
+			return nil
+		}
+	case "view", "status":
+	default:
+		return nil
+	}
+	return "[]"
+}
+
 func (r *request) at(seq int) snapshot {
-	rows, e := r.tx.Query(`SELECT v.id,b.content,a.content,b.hash,coalesce(a.hash,'') FROM versions v JOIN blobs b ON v.doc_hash=b.hash LEFT JOIN blobs a ON v.asset_hash=a.hash WHERE v.since<=? AND (v.until IS NULL OR v.until>?)`, seq, seq)
+	rows, e := r.tx.Query(`SELECT v.id,b.content,a.content,b.hash,coalesce(a.hash,'')
+		FROM versions v JOIN blobs b ON v.doc_hash=b.hash
+		LEFT JOIN blobs a ON v.asset_hash=a.hash AND (?1 IS NULL OR v.id IN (SELECT value FROM json_each(?1)))
+		WHERE v.since<=?2 AND (v.until IS NULL OR v.until>?2)`, r.assetSelection(), seq)
 	must(e)
 	defer rows.Close()
 	docs := snapshot{}
@@ -99,7 +126,7 @@ func (r *request) show(s snapshot) M {
 	if r.has("context") {
 		edges = s.edges()
 	}
-	if !r.has("asset") {
+	if !r.has("asset") && !r.recordsOnly {
 		mentions = s.mentions()
 	}
 	for _, id := range r.args {
@@ -116,6 +143,10 @@ func (r *request) show(s snapshot) M {
 			return M{"id": id, "encoding": enc, "content": content}
 		}
 		entry := M{"record": d.fields}
+		if r.recordsOnly {
+			items = append(items, entry)
+			continue
+		}
 		if r.has("context") {
 			entry["context"] = s.graph(id, edges, 1, "both")
 		}

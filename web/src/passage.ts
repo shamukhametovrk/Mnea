@@ -85,7 +85,9 @@ export function highlight(content:HTMLElement,r:Route,body?:string,asset?:string
     const pre=document.createElement('pre')
     pre.className='block'
     details.append(summary,pre)
-    content.querySelector('article')?.after(details)
+    const article=content.querySelector('article')
+    if(article)article.after(details)
+    else content.append(details)
   }
   details.open=true
   const pre=details.querySelector('pre')!

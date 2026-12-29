@@ -11,12 +11,13 @@ import (
 	"strings"
 )
 
-const version = "1.0.0-rc.3"
+const version = "1.0.0-rc.4"
 
 type M = map[string]any
 type request struct {
 	boundPlan             string
 	proposalPage, preview bool
+	recordsOnly           bool
 	draft                 snapshot
 	input                 *input
 	templateHash          string

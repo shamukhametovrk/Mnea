@@ -1,0 +1,7 @@
+id: ART-002
+title: Отмена перемещения на холсте
+kind: mockup
+file: canvas.png
+related_to:
+  - ARCH-003
+  - REQ-014

@@ -38,7 +38,7 @@ export class Snapshot {
     if(!ids.length) return []
     const entries:Entry[]=[]
     for(let start=0;start<ids.length;start+=75){
-      entries.push(...(await this.read<Items<Entry>>('show',ids.slice(start,start+75))).items)
+      entries.push(...(await this.read<Items<Entry>>('show',ids.slice(start,start+75),{records:'true'})).items)
     }
     return entries
   }

@@ -1,0 +1,10 @@
+.mockup-pdf{margin:24px 0}
+.mockup-pdf .graphic{margin:0}
+.mockup-pdf .zoom{flex-wrap:wrap;align-items:center;row-gap:8px;padding-bottom:8px}
+.mockup-pages{display:flex;align-items:center;gap:4px;margin-right:auto;font-variant-numeric:tabular-nums}
+.mockup-pages button{padding:0;outline-offset:1px}
+.mockup-pages button[aria-disabled=true]{cursor:not-allowed}
+.mockup-pages button[aria-disabled=true] svg{opacity:.5}
+.mockup-pages button[aria-disabled=true]:hover{background:transparent;color:var(--muted)}
+.mockup-pdf[aria-busy=true] .mockup-pages,.mockup-pdf[aria-busy=true] .mockup-pages button{cursor:progress}
+.mockup-pdf canvas{display:block;width:100%;height:100%}

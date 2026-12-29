@@ -214,6 +214,10 @@ func (r *request) check(s snapshot) M {
 				ext := path.Ext(p)
 				if m["kind"] == "other" {
 					r.warn("UNKNOWN_FORMAT", "Доступен оригинал "+id)
+				} else if m["kind"] == "mockup" {
+					if len(d.asset) == 0 {
+						bad("INVALID_ASSET", "/file", "Макет пуст.")
+					}
 				} else if !isText(d.asset) || len(bytes.TrimSpace(d.asset)) == 0 {
 					bad("INVALID_ASSET", "/file", "Ожидается текстовый материал UTF-8.")
 				} else if m["kind"] == "openapi" || m["kind"] == "asyncapi" {

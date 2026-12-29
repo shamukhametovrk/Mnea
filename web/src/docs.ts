@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify'
 import {marked} from 'marked'
 import type {Doc,Entry,Graph,Items,Snapshot,Term} from './model'
-import {externalLink,html,idGroup,icon,kinds,Markup,row,Route,trusted,validId} from './ui'
+import {externalLink,html,idGroup,icon,kinds,Markup,row,Route,sections,trusted,validId} from './ui'
 
 // The Markdown parser never emits images or raw HTML. Only deliberate user clicks may leave the reader.
 export function markdown(src:string, route:Route){
@@ -102,13 +102,39 @@ export function textOf(d:Doc,route:Route){
     ${criteria(d)}`
 }
 
-export function related(d:Doc,g:Graph,route:Route){
+async function containerMaterials(page:Snapshot,route:Route,nodes:Graph['nodes']){
+  const ids=nodes.map(n=>n.id).filter(id=>idGroup(id)==='ART')
+  const artifacts=new Map((await page.entries(...ids)).map(({record})=>[record.id,record.kind]))
+  const groups=new Map<string,Graph['nodes']>()
+  function category(id:string){
+    const type=idGroup(id)
+    if(type!=='ART')return sections[type]||'Другие материалы'
+    switch(artifacts.get(id)){
+      case 'mockup':return 'Макеты'
+      case 'openapi':case 'asyncapi':return 'Контракты'
+      case 'sequence':case 'activity':case 'class':case 'state':case 'er':return 'Диаграммы'
+      default:return 'Другие материалы'
+    }
+  }
+  for(const node of nodes){
+    const name=category(node.id)
+    if(!groups.has(name))groups.set(name,[])
+    groups.get(name)!.push(node)
+  }
+  const order=new Set(['Требования','Макеты','Диаграммы','Контракты','Инструкции',...groups.keys()])
+  return html`${[...order].filter(name=>groups.has(name)).map(name=>
+    html`<h2>${name}</h2>${groups.get(name)!.map(n=>row(route.link(n.id),n.title,n.id))}`)}`
+}
+
+export async function related(d:Doc,g:Graph,route:Route,page:Snapshot){
   const basis=d.resolved_by||d.withdrawn_by
   const nodes=g.nodes.filter(n=>n.id!==d.id)
   const name=(id:string)=>nodes.find(n=>n.id===id)?.title||id
   const edges=g.edges.filter(edge=>edge.field.startsWith('/related_to/')||
     edge.field==='/resolved_by'||edge.field==='/withdrawn_by')
-  const references=nodes.filter(n=>n.id!==basis&&edges.some(edge=>edge.source===n.id||edge.target===n.id))
+  const direct=new Set(edges.flatMap(e=>e.source===d.id?[e.target]:e.target===d.id?[e.source]:[]))
+  const references=nodes.filter(n=>n.id!==basis&&direct.has(n.id))
+  if(d.kind==='container')return containerMaterials(page,route,references)
   return html`${basis&&html`<h2>${d.resolved_by?'Основание решения':'Причина снятия'}</h2>${row(route.link(basis),name(basis),basis)}`}
     ${references.length>0&&html`<h2>Связанные материалы</h2>${references.map(n=>row(route.link(n.id),n.title,n.id))}`}`
 }

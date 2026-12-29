@@ -19,7 +19,7 @@ export const sections:Partial<Record<Icon,string>>={
 export const kinds:Record<string,string>={
   functional:'Функциональное', data:'Данные', interface:'Интерфейс', quality:'Качество', constraint:'Ограничение',
   sequence:'Последовательность',activity:'Деятельность',class:'Классы',state:'Состояния',er:'Модель данных',
-  asyncapi:'AsyncAPI',openapi:'OpenAPI',other:'Прочее',
+  asyncapi:'AsyncAPI',openapi:'OpenAPI',mockup:'Макет',other:'Прочее',
   person:'Участник',system:'Система',container:'Контейнер',open:'Открыт',withdrawn:'Снят',resolved:'Решён',
 }
 

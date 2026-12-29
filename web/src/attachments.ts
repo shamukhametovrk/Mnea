@@ -1,6 +1,7 @@
 import type {Asset,Doc,Snapshot} from './model'
 import {html,icon,empty} from './ui'
 import {graphic} from './graphics'
+import {mockup} from './mockup'
 import {markdown} from './docs'
 import type {Route} from './ui'
 import viz from '@plantuml/core/viz-global.js?url'
@@ -68,6 +69,7 @@ function image(svg:string,name:string) {
 }
 
 async function preview(d:Doc,asset:Asset,r:Route,signal:AbortSignal){
+  if(d.kind==='mockup')return mockup(d,asset)
   const suffix=d.file!.split('.').pop()!.toLowerCase()
   if(asset.encoding!=='utf8')return empty('Для этого файла доступен оригинал.')
   const raw=asset.content
@@ -96,7 +98,7 @@ export async function attachment(page:Snapshot,d:Doc,r:Route){
         <button id="download">${icon('download')} Скачать оригинал</button>
         <small>${d.file}</small>
       </div>
-      ${asset.encoding==='utf8'&&html`<details class="source"><summary>Исходник</summary><pre class="block">${asset.content}</pre></details>`}`
+      ${asset.encoding==='utf8'&&d.kind!=='mockup'&&html`<details class="source"><summary>Исходник</summary><pre class="block">${asset.content}</pre></details>`}`
   }
 }
 

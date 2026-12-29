@@ -52,8 +52,12 @@ class UnpackedDistribution(Harness):
         self.assertEqual(Path(run(self.root, "init")["root"]), self.root)
         self.assertEqual(run(self.root, "check")["records"], 1)
         initial = run(project, "check")
-        self.assertEqual(initial["records"], 14)
-        self.assertEqual(initial["links"], 14)
+        self.assertEqual(initial["records"], 15)
+        self.assertEqual(initial["links"], 16)
+        layout = run(project, "show", "ART-002")["items"][0]["record"]
+        self.assertEqual(layout["kind"], "mockup")
+        self.assertIn("ARCH-003", layout["related_to"])
+        self.assertEqual(run(project, "show", "ART-002", "--asset")["encoding"], "base64")
         self.assertIn("Личные заметки", run(project, "show", "BRD")["items"][0]["record"]["body"])
         self.assertIn("sequenceDiagram", run(project, "show", "ART-001", "--asset")["content"])
         for folder in (self.root, project):

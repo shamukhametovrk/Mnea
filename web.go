@@ -98,12 +98,17 @@ func (r *request) view() M {
 		args := []string{"--root", r.root}
 		q := req.URL.Query()
 		preview := q.Has("preview")
+		recordsOnly := q.Has("records")
+		if recordsOnly && (cmd != "show" || q.Has("asset") || q.Has("context") || len(q["records"]) != 1 || q.Get("records") != "true") {
+			http.Error(w, "Bad request", 400)
+			return
+		}
 		if preview && (plan == "" || (cmd != "show" && cmd != "trace" && cmd != "find") || q.Has("at") || len(q["preview"]) != 1 || q.Get("preview") != "true") {
 			http.Error(w, "Bad request", 400)
 			return
 		}
 		for k, v := range q {
-			if k == "arg" || k == "preview" {
+			if k == "arg" || k == "preview" || k == "records" {
 				continue
 			}
 			if k == "plan" || k == "root" || k == "json" || k == "" || strings.HasPrefix(k, "-") {
@@ -119,7 +124,7 @@ func (r *request) view() M {
 		}
 		args = append(args, "--")
 		args = append(args, q["arg"]...)
-		call := &request{cmd: cmd, boundPlan: plan, preview: preview}
+		call := &request{cmd: cmd, boundPlan: plan, preview: preview, recordsOnly: recordsOnly}
 		if cmd == "proposal" {
 			call.cmd = "status"
 			call.proposalPage = true

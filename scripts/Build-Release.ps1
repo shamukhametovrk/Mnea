@@ -55,11 +55,21 @@ try {
     $fixture = $fixture.Replace('r_from_status',$project.revision).Replace('../examples/','spec/examples/')
     $plan = $fixture | & $exe plan - --root $demo --json | ConvertFrom-Json
     Confirm-BuildResult
-    & $exe apply $plan.data.plan --root $demo --json
+    $saved = & $exe apply $plan.data.plan --root $demo --json | ConvertFrom-Json
+    Confirm-BuildResult
+    # Keep the original acceptance fixture unchanged. Add a real mockup in the next revision.
+    $aliases = @{}
+    foreach ($pair in $plan.data.assigned) { $aliases[$pair.as] = $pair.id }
+    $mockup = Get-Content -LiteralPath spec/cli/examples/mockup.yaml -Encoding UTF8 -Raw
+    $mockup = $mockup.Replace('r_notes_17',$saved.revision).Replace('../../examples/','spec/examples/')
+    $mockup = $mockup.Replace('ARCH-003',$aliases['arch_003']).Replace('REQ-014',$aliases['req_014'])
+    $proposal = $mockup | & $exe plan - --root $demo --json | ConvertFrom-Json
+    Confirm-BuildResult
+    & $exe apply $proposal.data.plan --root $demo --json
     Confirm-BuildResult
     $check = & $exe check --root $demo --json | ConvertFrom-Json
     Confirm-BuildResult
-    if ($check.data.records -ne 14 -or $check.data.links -ne 14) { throw 'Incomplete sample project' }
+    if ($check.data.records -ne 15 -or $check.data.links -ne 16) { throw 'Incomplete sample project' }
     & $exe --version
     Write-Output "Ready: $Output"
 } finally {

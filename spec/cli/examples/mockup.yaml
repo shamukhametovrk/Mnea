@@ -1,0 +1,11 @@
+v: 1
+base: r_notes_17
+changes:
+  - op: create
+    type: ART
+    set:
+      kind: mockup
+      title: Отмена перемещения на холсте
+      file: canvas.png
+      related_to: [ARCH-003, REQ-014]
+    attach: ../../examples/artifacts/canvas.png

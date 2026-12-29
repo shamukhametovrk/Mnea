@@ -361,7 +361,9 @@ func (r *request) openPlan(plan string) (M, snapshot) {
 	var m M
 	must(json.Unmarshal([]byte(raw), &m))
 	s := r.snapshot()
-	rows, e := r.tx.Query("SELECT id,op,doc,asset FROM planned_files WHERE plan_id=?", plan)
+	rows, e := r.tx.Query(`SELECT id,op,doc,
+		CASE WHEN ?1 IS NULL OR id IN (SELECT value FROM json_each(?1)) THEN asset END
+		FROM planned_files WHERE plan_id=?2`, r.assetSelection(), plan)
 	must(e)
 	defer rows.Close()
 	for rows.Next() {

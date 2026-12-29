@@ -206,6 +206,31 @@ class Model(Notes):
         self.assertEqual(self.data("diff", self.base, "current", "SRC-001")["changes"],
                          action["changes"])
 
+    def test_mockup_versions(self):
+        original = b"\xff\x00layout-one"
+        file = self.root / "screen.fig"
+        file.write_bytes(original)
+        layout = {"kind": "mockup", "file": file.name, "title": "Макет перемещения",
+                  "related_to": [self.req, self.names["ARCH-003"]]}
+        attach = {"op": "create", "type": "ART", "attach": file.name}
+        for kind in ("sequence", "openapi"):
+            self.prepare({**attach, "set": {**layout, "kind": kind}}, rc=5, issue="INVALID_ASSET")
+        first = self.publish({**attach, "set": layout})["revision"]
+        self.assertIn("ART-002", self.ids("Макет"))
+        replacement = original.replace(b"one", b"two")
+        file.write_bytes(replacement)
+        change = self.prepare({"op": "update", "id": "ART-002", "attach": file.name})["data"]
+        delta = change["changes"][0]["asset"]
+        self.assertEqual(delta["before"]["bytes"], delta["after"]["bytes"])
+        self.assertNotEqual(delta["before"]["sha256"], delta["after"]["sha256"])
+        file.unlink()
+        second = self.cli("apply", change["plan"])["revision"]
+        self.publish({"op": "delete", "id": "ART-002"})
+        self.assertNotIn("ART-002", self.ids("Макет"))
+        for rev, expected in [(first, original), (second, replacement)]:
+            stored = self.data("show", "ART-002", "--asset", "--at", rev)
+            self.assertEqual(base64.b64decode(stored["content"]), expected)
+
     def test_assets_and_paths(self):
         binary = bytes(range(256))
         (self.root / "raw.bin").write_bytes(binary)

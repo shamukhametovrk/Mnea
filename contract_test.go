@@ -51,6 +51,7 @@ func TestContract(t *testing.T) {
 	must(os.WriteFile(tmp, []byte(input), 0600))
 	preview := obj(checkCall(t, root, 0, "plan", tmp)["data"])
 	p := str(preview["plan"])
+	checkAssetProjection(t, root, p)
 	checkCall(t, root, 0, "plan", "--show", p)
 	checkCall(t, root, 0, "show", "ART-001", "--plan", p, "--asset")
 	previewItems := arr(obj(checkCall(t, root, 0, "show", "REQ-001", "GUIDE-001", "--context", "--plan", p)["data"])["items"])
@@ -61,6 +62,7 @@ func TestContract(t *testing.T) {
 	checkCall(t, root, 2, "show", "ART-001", "--context", "--asset")
 	checkCall(t, root, 4, "show", "REQ-001")
 	published := str(checkCall(t, root, 0, "apply", p)["revision"])
+	checkAssetProjection(t, root, "")
 	result := checkCall(t, root, 0, "show", "REQ-001", "--at", published, "--context")
 	item := obj(arr(obj(result["data"])["items"])[0])
 	trace := checkCall(t, root, 0, "trace", "REQ-001", "--at", published)
@@ -78,6 +80,39 @@ func TestContract(t *testing.T) {
 	checkCall(t, root, 0, "find", "холст", "--limit", "1")
 	checkCall(t, root, 2, "trace", "REQ-001", "--mentions")
 }
+func checkAssetProjection(t *testing.T, root, plan string) {
+	t.Helper()
+	db := openStore(root, false)
+	defer db.Close()
+	tx, err := db.Begin()
+	must(err)
+	defer tx.Rollback()
+	for _, test := range []struct {
+		cmd, id       string
+		records, want bool
+	}{
+		{"show", "ARCH-003", false, false},
+		{"show", "ART-001", true, false},
+		{"find", "", false, false},
+		{"show", "ART-001", false, true},
+	} {
+		r := &request{cmd: test.cmd, tx: tx, recordsOnly: test.records}
+		if test.id != "" {
+			r.args = []string{test.id}
+		}
+		r.selectRev("")
+		var s snapshot
+		if plan != "" {
+			_, s = r.openPlan(plan)
+		} else {
+			s = r.snapshot()
+		}
+		if (s["ART-001"].asset != nil) != test.want || s["SRC-001"].asset != nil {
+			t.Fatalf("unexpected originals in %s %s, records=%t draft=%t", test.cmd, test.id, test.records, plan != "")
+		}
+	}
+}
+
 func TestSourceEncoding(t *testing.T) {
 	root := t.TempDir()
 	rev := str(checkCall(t, root, 0, "init")["revision"])

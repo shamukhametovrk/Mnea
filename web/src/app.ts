@@ -2,6 +2,7 @@ import './base.css'
 import './ui.css'
 import './diagrams.css'
 import {mountGraphic} from './graphics'
+import {mountMockup} from './mockup'
 import {context,details} from './architecture'
 import {attachment,download} from './attachments'
 import type {Asset} from './model'
@@ -88,7 +89,7 @@ async function render(page:Snapshot,r:Route,status:Status):Promise<Screen>{
     const {entry,graph,body}=await documentPage(page,r)
     const diagram=entry.record.id.startsWith('ARCH-')?await details(page,r,entry.record):undefined
     const attached=entry.record.file?await attachment(page,entry.record,r):undefined
-    return {body:html`${body}${diagram}${attached?.block}${related(entry.record,graph,r)}`,source:entry.record.body,terms:entry.terms,file:attached?.file}
+    return {body:html`${body}${diagram}${attached?.block}${await related(entry.record,graph,r,page)}`,source:entry.record.body,terms:entry.terms,file:attached?.file}
   } catch(error) {
     if(error instanceof ServerError && error.code==='NOT_FOUND'){
       return {body:html`<h1>Документ недоступен</h1><p>В этой редакции нет записи ${r.path}.</p>
@@ -141,7 +142,8 @@ async function refresh(){
     article.innerHTML=html`${header(r)}<div class="content">${screen.body}</div>`.value
     const content=article.querySelector<HTMLElement>('.content')!
     if(screen.terms?.length)addTermLinks(content,screen.terms,r)
-    const match=highlight(content,r,screen.source,screen.file?.asset.content)
+    const sourceAsset=screen.file?.asset
+    const match=highlight(content,r,screen.source,sourceAsset?.encoding==='utf8'?sourceAsset.content:undefined)
     const scroll=shown===key?window.scrollY:positions.get(key)||0
     navigation(r,status.data)
     if(shown===key){
@@ -156,6 +158,7 @@ async function refresh(){
     mountGraphic(main,key)
     if(screen.file){
       const {asset,name}=screen.file
+      mountMockup(main,asset)
       main.querySelector<HTMLButtonElement>('#download')!.onclick=()=>download(asset,name)
     }
     main.setAttribute('aria-busy','false')
