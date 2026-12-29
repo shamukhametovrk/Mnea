@@ -38,6 +38,9 @@ test('Документы, поиск, переходы и история',async(
   app.r1.map.BRD.body+='\n### BR-001. Бизнес-требование\nПравило проекта\n'
   await page.goto(host+'#BRD')
   await expect(page.locator('h1')).toHaveText('Личные заметки')
+  await expect(page.getByRole('link',{name:'Mnea',exact:true})).toHaveAttribute('href','#BRD')
+  await expect(page.locator('.logo')).toHaveText('Mnea')
+  await expect(page).toHaveTitle('Личные заметки · Mnea')
   await expect(page.locator('h3 a')).toHaveAttribute('href','#BR-001')
   const input=page.getByRole('searchbox')
   await input.fill('переместить карточку')

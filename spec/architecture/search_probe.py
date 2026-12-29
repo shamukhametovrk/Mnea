@@ -99,7 +99,7 @@ def explore(db, start, depth):
 
 def main():
     queries = json.loads(QUERIES.read_text(encoding="utf-8"))
-    with TemporaryDirectory(prefix="docs-find-") as folder:
+    with TemporaryDirectory(prefix="mnea-find-") as folder:
         path = Path(folder) / "notes.sqlite"
         check.setup(path)
         with check.closing(check.connect(path)) as db:

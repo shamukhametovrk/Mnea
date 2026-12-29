@@ -61,7 +61,7 @@ func validate(name string, v any) error {
 	s, ok := validators.Load(name)
 	if !ok {
 		c := js.NewCompiler()
-		uri := "https://docs.invalid/" + name + ".json"
+		uri := "https://mnea.invalid/" + name + ".json"
 		must(c.AddResource(uri, schema(name)))
 		compiled, err := c.Compile(uri)
 		must(err)

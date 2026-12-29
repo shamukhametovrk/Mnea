@@ -1,4 +1,4 @@
-// Driven by test_browser.py against docs view and a disposable training project.
+// Driven by test_browser.py against mnea view and a disposable training project.
 const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
@@ -188,7 +188,7 @@ async function history(page) {
 
 async function run() {
   const browser = await chromium.launch({
-    executablePath: process.env.DOCS_CHROME || undefined,
+    executablePath: process.env.MNEA_CHROME || undefined,
     headless: true,
     args: ['--disable-background-networking'],
   })

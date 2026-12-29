@@ -267,7 +267,7 @@
             "type": "object",
             "properties": {
               "path": {"type": "string","pattern": "\\S"},
-              "action": {"type": "string","enum": ["create","append","unchanged"]}
+              "action": {"type": "string","enum": ["create","append","update","unchanged"]}
             },
             "required": ["path","action"],
             "additionalProperties": true

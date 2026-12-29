@@ -72,7 +72,7 @@ func resolve(root string, initial bool) string {
 		}
 	}
 	if !initial {
-		fail(3, "NO_PROJECT", "Нет проекта. В его корне выполните docs init.")
+		fail(3, "NO_PROJECT", "Нет проекта. В его корне выполните mnea init.")
 	}
 	return here
 }
@@ -129,13 +129,15 @@ func (r *request) verify(pending bool) (original, expected string) {
 	}
 	e := r.tx.QueryRow("SELECT init_state,instructions_hash,coalesce(init_original,''),coalesce(init_expected,'') FROM project WHERE singleton=1").Scan(&state, &hash, &original, &expected)
 	if e != nil || state != "ready" && (!pending || state != "pending") {
-		conflict("Настройка не завершена. Проверьте проект и повторите docs init.")
+		conflict("Настройка не завершена. Проверьте проект и повторите mnea init.")
 	}
 	if hash != digest([]byte(block)) {
 		if state == "pending" {
 			fail(3, "VERSION_MISMATCH", "Завершите настройку той же версией утилиты.")
 		}
-		r.warn("TEMPLATE_CHANGED", "Шаблон инструкций в этой версии отличается от сохранённого.")
+		if !pending {
+			r.warn("TEMPLATE_CHANGED", "Шаблон инструкций отличается от сохранённого. Для перехода с docs проверьте mnea init --dry-run.")
+		}
 	}
 	r.templateHash = hash
 	var alg, seq, head int
@@ -164,7 +166,7 @@ func (r *request) selectRev(rev string) {
 }
 func run(tx *sql.Tx, q string, args ...any) { _, e := tx.Exec(q, args...); must(e) }
 func (r *request) bootstrap(from, to string) {
-	dir, e := os.MkdirTemp(r.root, ".docs-init-")
+	dir, e := os.MkdirTemp(r.root, ".mnea-init-")
 	must(e)
 	defer func() {
 		if exists(dir) {
@@ -211,24 +213,48 @@ func instructions(root string) (data []byte, hash, state string) {
 	plain(p, false)
 	b, e := os.ReadFile(p)
 	must(e)
-	s := strings.ReplaceAll(string(b), "\r\n", "\n")
+	raw, brand := managedBlock(string(b))
 	state = "missing"
-	if strings.Contains(s, "<!-- docs:") || strings.Contains(s, "В этом проекте документация доступна через CLI docs.") || strings.Contains(s, "docs:end -->") || strings.Contains(s, "docs:begin -->") {
+	if brand != "" {
 		state = "modified"
-		if strings.Count(s, "<!-- docs:begin -->") == 1 && strings.Count(s, "<!-- docs:end -->") == 1 && strings.Contains("\n"+s+"\n", "\n"+block+"\n") {
+		if raw != "" && strings.ReplaceAll(raw, "\r\n", "\n") == block {
 			state = "ok"
 		}
 	}
 	return b, digest(b), state
 }
+
+// Keep original byte boundaries so replacing an intact docs block cannot
+// change line endings or other instructions outside it. An empty block with
+// a non-empty brand signals broken, mixed or duplicate markers.
+func managedBlock(s string) (raw, brand string) {
+	for _, name := range []string{"mnea", "docs"} {
+		prefix := "<!-- " + name + ":"
+		begin, end := prefix+"begin -->", prefix+"end -->"
+		if !strings.Contains(s, prefix) && !strings.Contains(s, name+":begin -->") &&
+			!strings.Contains(s, name+":end -->") && !strings.Contains(s, "В этом проекте документация доступна через CLI "+name+".") {
+			continue
+		}
+		start, stop := strings.Index(s, begin), strings.Index(s, end)
+		if brand != "" || start < 0 || stop < start || strings.Count(s, prefix) != 2 ||
+			strings.Count(s, name+":begin -->") != 1 || strings.Count(s, name+":end -->") != 1 {
+			return "", name
+		}
+		after := s[stop+len(end):]
+		if start > 0 && s[start-1] != '\n' || after != "" && !strings.HasPrefix(after, "\n") && !strings.HasPrefix(after, "\r\n") {
+			return "", name
+		}
+		raw, brand = s[start:stop+len(end)], name
+	}
+	return
+}
+
 func (r *request) storedState(b []byte, state string) string {
 	if state == "missing" || state == "ok" || r.templateHash == digest([]byte(block)) {
 		return state
 	}
-	s := strings.ReplaceAll(string(b), "\r\n", "\n")
-	const begin, end = "<!-- docs:begin -->", "<!-- docs:end -->"
-	start, stop := strings.Index(s, begin), strings.Index(s, end)
-	if start >= 0 && stop > start && strings.Count(s, begin) == 1 && strings.Count(s, end) == 1 && digest([]byte(s[start:stop+len(end)])) == r.templateHash {
+	raw, _ := managedBlock(string(b))
+	if raw != "" && digest([]byte(strings.ReplaceAll(raw, "\r\n", "\n"))) == r.templateHash {
 		return "ok"
 	}
 	return "modified"
@@ -244,6 +270,7 @@ func (r *request) warnings(b []byte) {
 func (r *request) initProject() M {
 	dry := r.has("dry-run")
 	if !dry {
+		// Use the same initialization lock as docs for existing projects.
 		lock := flock.New(filepath.Join(os.TempDir(), "docs-init-"+digest([]byte(strings.ToLower(r.root)))+".lock"))
 		ok, e := lock.TryLock()
 		must(e)
@@ -267,7 +294,6 @@ func (r *request) initProject() M {
 		}
 		next = []byte(string(old) + sep + block + "\n")
 	}
-	r.warnings(next)
 	dbAction := "unchanged"
 	to := digest(next)
 	if !exists(filepath.Join(r.root, ".docs")) {
@@ -286,6 +312,15 @@ func (r *request) initProject() M {
 		original, expected := r.verify(true)
 		if r.storedState(old, state) == "modified" {
 			conflict("Изменён блок AGENTS.md. Проверьте маркеры и содержимое.")
+		}
+		if raw, brand := managedBlock(string(old)); brand == "docs" && raw != "" && state != "ok" {
+			// The block matched the template hash recorded by the old CLI.
+			replacement := block
+			if strings.Contains(raw, "\r\n") {
+				replacement = strings.ReplaceAll(block, "\n", "\r\n")
+			}
+			next = []byte(strings.Replace(string(old), raw, replacement, 1))
+			action, to = "update", digest(next)
 		}
 		r.selectRev("")
 		if expected != "" && (from != original && from != expected || to != expected) {
@@ -310,11 +345,15 @@ func (r *request) initProject() M {
 			must(tx.Commit())
 		}
 	}
+	r.warnings(next)
+	if action == "unchanged" && r.templateHash != digest([]byte(block)) && state != "ok" {
+		r.warn("TEMPLATE_CHANGED", "Сохранён блок инструкций прежней версии Mnea.")
+	}
 	return M{"root": r.root, "dry_run": dry, "files": []M{{"path": database, "action": dbAction}, {"path": agents, "action": action}}}
 }
 func installInstructions(root, from string, b []byte) {
 	dst := filepath.Join(root, agents)
-	f, e := os.CreateTemp(root, ".docs-agents-")
+	f, e := os.CreateTemp(root, ".mnea-agents-")
 	must(e)
 	defer os.Remove(f.Name())
 	defer f.Close()

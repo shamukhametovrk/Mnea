@@ -1,13 +1,13 @@
 [CmdletBinding()]
 param([string]$Directory = (Join-Path $HOME '.local/bin'), [switch]$AddToPath)
 $ErrorActionPreference = 'Stop'
-$src = Join-Path $PSScriptRoot 'docs.exe'
-if (!(Test-Path -LiteralPath $src -PathType Leaf)) { throw 'Missing docs.exe' }
+$src = Join-Path $PSScriptRoot 'mnea.exe'
+if (!(Test-Path -LiteralPath $src -PathType Leaf)) { throw 'Missing mnea.exe' }
 $dest = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Directory)
-$exe = Join-Path $dest 'docs.exe'
-$existing = Get-Command docs -ErrorAction SilentlyContinue
+$exe = Join-Path $dest 'mnea.exe'
+$existing = Get-Command mnea -ErrorAction SilentlyContinue
 if ($existing -and ($existing.CommandType -ne 'Application' -or $existing.Source -ne $exe)) {
-    throw "Command docs is already used by $($existing.Source). Resolve this conflict first."
+    throw "Command mnea is already used by $($existing.Source). Resolve this conflict first."
 }
 & $src --version
 if ($LASTEXITCODE -ne 0) { throw "The packaged program could not start" }
@@ -34,7 +34,7 @@ if (($env:Path -split ';') -notcontains $dest) {
     $env:Path=$dest+';'+$env:Path
     if (!$AddToPath) { Write-Warning "PATH updated for this session only. Use -AddToPath for future sessions." }
 }
-$actual = Get-Command docs
+$actual = Get-Command mnea
 if ($actual.Source -ne $exe) { throw "Wrong command: $($actual.Source)" }
 & $exe --version
 if ($LASTEXITCODE -ne 0) { throw 'Installed command could not start' }

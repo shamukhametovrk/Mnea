@@ -342,7 +342,7 @@ func (r *request) openPlan(plan string) (M, snapshot) {
 		var rev string
 		msg := "План не найден."
 		if r.tx.QueryRow("SELECT rev FROM revisions WHERE plan_id=?", plan).Scan(&rev) == nil {
-			msg = "План уже опубликован. Используйте --at " + rev + " или docs diff."
+			msg = "План уже опубликован. Используйте --at " + rev + " или mnea diff."
 		}
 		fail(4, "PLAN_NOT_FOUND", msg)
 	}

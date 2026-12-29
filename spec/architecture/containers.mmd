@@ -2,8 +2,8 @@ flowchart TB
     Agent["Среда агента"] -->|"Аргументы, stdin, JSON"| CLI
     User["Владелец"] -->|"init, view"| CLI
     User -->|"Просмотр и сравнение"| UI
-    subgraph Project["Утилита в одном проекте"]
-        CLI["Команды docs · Go"]
+    subgraph Project["Mnea в одном проекте"]
+        CLI["Команды mnea · Go"]
         Server["Локальный HTTP-сервер · Go"]
         UI["Приложение браузера · TypeScript"]
         DB[("Файл проекта · SQLite")]

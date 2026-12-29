@@ -19,7 +19,7 @@ const notice=document.createElement('div')
 notice.id='notice'
 notice.hidden=true
 notice.setAttribute('role','status')
-side.innerHTML=html`<a class="logo" href="#BRD">docs</a>
+side.innerHTML=html`<a class="logo" href="#BRD" aria-label="Mnea">Mnea</a>
   <button class="menu" aria-label="Открыть меню" aria-expanded="false">${icon('menu')}</button>
   <form role="search"><label>${icon('search')}<input type="search" placeholder="Поиск" aria-label="Поиск" autocomplete="off"></label></form>
   <nav aria-label="Документация"></nav>`.value
@@ -146,7 +146,7 @@ async function refresh(){
       main.querySelector<HTMLButtonElement>('#download')!.onclick=()=>download(asset,name)
     }
     main.setAttribute('aria-busy','false')
-    document.title=(main.querySelector('h1')?.textContent||'Документация')+' · docs'
+    document.title=(main.querySelector('h1')?.textContent||'Документация')+' · Mnea'
     etag=status.etag
     const jump=match&&shown!==key
     shown=key
@@ -160,7 +160,7 @@ async function refresh(){
   } catch(error) {
     if(!signal.aborted) {
       repeat=true
-      notice.textContent=error instanceof ServerError?'Не удалось открыть материал. Проверьте адрес.':'Нет связи с проектом. Проверьте, запущен ли docs view.'
+      notice.textContent=error instanceof ServerError?'Не удалось открыть материал. Проверьте адрес.':'Нет связи с проектом. Проверьте, запущен ли mnea view.'
       notice.hidden=false
       if(!shown) {
         main.innerHTML=html`<div class="page">${row('#BRD','О проекте')}</div>`.value

@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def start():
-    with TemporaryDirectory(prefix="docs-web-") as folder:
+    with TemporaryDirectory(prefix="mnea-web-") as folder:
         path = Path(folder)/"notes.db"
         setup(path)
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:

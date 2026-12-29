@@ -7,7 +7,7 @@ import unittest
 from harness import EXE, Harness
 from notes import Notes
 
-BROWSER = os.environ.get("DOCS_BROWSER") == "1"
+BROWSER = os.environ.get("MNEA_BROWSER") == "1"
 
 
 def exercise(case, stage):
@@ -20,7 +20,7 @@ def exercise(case, stage):
         case.assertEqual(run.returncode, 0, run.stderr.decode("utf8", "replace"))
 
 
-@unittest.skipUnless(BROWSER, "Set DOCS_BROWSER=1 for Node.js + Playwright")
+@unittest.skipUnless(BROWSER, "Set MNEA_BROWSER=1 for Node.js + Playwright")
 class BootstrapBrowser(Harness):
     def test_empty_project(self):
         self.cli("init")
@@ -31,7 +31,7 @@ class BootstrapBrowser(Harness):
         exercise(self, 2)
 
 
-@unittest.skipUnless(BROWSER, "Set DOCS_BROWSER=1 for Node.js + Playwright")
+@unittest.skipUnless(BROWSER, "Set MNEA_BROWSER=1 for Node.js + Playwright")
 class TrainingBrowser(Notes):
     def test_training_project(self):
         exercise(self, 4)

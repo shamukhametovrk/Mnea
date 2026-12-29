@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "Файл изменений · CLI v1",
-  "description": "Один вызов docs plan. После подстановки имён и слияния полей результат проверяется по record.schema.json.",
+  "description": "Один вызов mnea plan. После подстановки имён и слияния полей результат проверяется по record.schema.json.",
   "type": "object",
   "properties": {
     "v": {"const": 1},

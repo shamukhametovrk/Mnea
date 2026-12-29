@@ -10,7 +10,7 @@ a,button{touch-action:manipulation}
 a:active,button:active{transform:translateY(1px)}
 a:hover{text-underline-offset:3px}
 aside{position:fixed;inset:0 auto 0 0;overflow:auto;width:var(--rail);padding:38px 20px;background:var(--panel);z-index:5}
-.logo{display:inline-flex;font:800 25px/1 var(--display);letter-spacing:-.055em;color:var(--text);transform:skewX(-7deg);margin:0 0 30px 11px;text-transform:uppercase}
+.logo{display:inline-flex;font:800 25px/1 var(--display);letter-spacing:-.055em;color:var(--text);transform:skewX(-7deg);margin:0 0 30px 11px}
 .logo::after{content:".";color:var(--accent)}
 .logo:hover{text-decoration:none;color:var(--accent)}
 .menu{display:none}

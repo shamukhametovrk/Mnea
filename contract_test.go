@@ -96,6 +96,65 @@ func TestSourceEncoding(t *testing.T) {
 	}
 	plan(`{"v":1,"base":"REV","changes":[{"op":"create","type":"BRL","set":{"title":"a","title":"b","rule":"test"}}]}`, 2)
 }
+func TestLegacyInstructions(t *testing.T) {
+	root := t.TempDir()
+	current := block
+	defer func() { block = current }()
+	block = "<!-- docs:begin -->\nВ этом проекте документация доступна через CLI docs.\nВыполни docs status --json.\n<!-- docs:end -->"
+	rev := checkCall(t, root, 0, "init")["revision"]
+	path := filepath.Join(root, agents)
+	before, after := "Мои настройки\n\r\n", "\r\n\r\nДругой раздел\n"
+	legacy := before + strings.ReplaceAll(block, "\n", "\r\n") + after
+	block = current
+	write := func(data string) { must(os.WriteFile(path, []byte(data), 0600)) }
+	expect := func(data string) {
+		t.Helper()
+		got, err := os.ReadFile(path)
+		must(err)
+		if string(got) != data {
+			t.Fatalf("unexpected AGENTS.md: %q", got)
+		}
+	}
+	for _, bad := range []string{
+		legacy + current, legacy + legacy,
+		strings.Replace(legacy, "docs status", "custom status", 1),
+		strings.Replace(legacy, "docs:end", "mnea:end", 1),
+		strings.Replace(legacy, "<!-- docs:begin -->", "", 1),
+	} {
+		write(bad)
+		checkCall(t, root, 3, "init", "--dry-run")
+		checkCall(t, root, 3, "init")
+		expect(bad)
+	}
+	write(legacy)
+	if obj(checkCall(t, root, 0, "status")["data"])["instructions"] != "ok" {
+		t.Fatal("intact legacy template")
+	}
+	expect(legacy)
+	dry := checkCall(t, root, 0, "init", "--dry-run")
+	files := arr(obj(dry["data"])["files"])
+	if obj(files[0])["action"] != "unchanged" || obj(files[1])["action"] != "update" {
+		t.Fatal(files)
+	}
+	expect(legacy)
+	done := checkCall(t, root, 0, "init")
+	if len(arr(done["issues"])) != 0 {
+		t.Fatal(done)
+	}
+	if done["revision"] != rev || string(asJSON(obj(done["data"])["files"])) != string(asJSON(files)) {
+		t.Fatal(done)
+	}
+	next := before + strings.ReplaceAll(current, "\n", "\r\n") + after
+	expect(next)
+	if v := checkCall(t, root, 0, "status"); len(arr(v["issues"])) != 0 {
+		t.Fatal(v)
+	}
+	if v := checkCall(t, root, 0, "init"); obj(arr(obj(v["data"])["files"])[1])["action"] != "unchanged" {
+		t.Fatal(v)
+	}
+	expect(next)
+}
+
 func TestCompatibleTemplate(t *testing.T) {
 	root := t.TempDir()
 	old := block

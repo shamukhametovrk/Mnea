@@ -12,11 +12,11 @@ if (!(Test-Path -LiteralPath $db -PathType Leaf) -or !(Test-Path -LiteralPath $a
 }
 $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Destination)
 if (Test-Path -LiteralPath $target) { throw 'Use a new destination directory' }
-if (!('DocsBackup' -as [type])) {
+if (!('MneaBackup' -as [type])) {
 Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class DocsBackup {
+public static class MneaBackup {
     const string Library="winsqlite3.dll";
     [DllImport(Library,CallingConvention=CallingConvention.Cdecl,CharSet=CharSet.Unicode,ExactSpelling=true)]
     static extern int sqlite3_open16(string name,out IntPtr db);
@@ -54,13 +54,13 @@ public static class DocsBackup {
 }
 '@
 }
-$tool = Join-Path $PSScriptRoot 'docs.exe'
-if (!(Test-Path -LiteralPath $tool)) { $tool = (Get-Command docs.exe -CommandType Application).Source }
+$tool = Join-Path $PSScriptRoot 'mnea.exe'
+if (!(Test-Path -LiteralPath $tool)) { $tool = (Get-Command mnea.exe -CommandType Application).Source }
 & $tool status --root $source --json | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'The source project must be ready' }
 $temp = $target + '.partial-' + [guid]::NewGuid().ToString('N')
 $null = New-Item -ItemType Directory -Path (Join-Path $temp '.docs')
-[DocsBackup]::Copy($db,(Join-Path $temp '.docs/project.sqlite'))
+[MneaBackup]::Copy($db,(Join-Path $temp '.docs/project.sqlite'))
 Copy-Item -LiteralPath $agents -Destination (Join-Path $temp 'AGENTS.md')
 $check = & $tool check --root $temp --json | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or !$check.ok) { throw "Backup verification failed at $temp" }

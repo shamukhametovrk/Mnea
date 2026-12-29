@@ -370,5 +370,5 @@ if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "--crash":
         publish(Path(sys.argv[2]), "answer", sys.argv[3])
     else:
-        with TemporaryDirectory(prefix="docs-storage-") as folder:
+        with TemporaryDirectory(prefix="mnea-storage-") as folder:
             run(Path(folder))

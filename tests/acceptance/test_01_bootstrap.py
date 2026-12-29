@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 
 from harness import Harness, HTTP, tree
 
-BEGIN = b"<!-- docs:begin -->"
-END = b"<!-- docs:end -->"
+BEGIN = b"<!-- mnea:begin -->"
+END = b"<!-- mnea:end -->"
 USER = "# Инструкции владельца\r\nСохранить кириллицу без замены.".encode("utf-8")
 NAMES = "BR BRD REQ TERM BRL UC ARCH SRC ART GUIDE QST change record response".split()
 
@@ -67,7 +67,7 @@ class Bootstrap(Harness):
         self.assertEqual(original.count(BEGIN), 1)
         self.assertEqual(original.count(END), 1)
         self.assertTrue(original.startswith(USER))
-        self.assertIn(b"docs status --json", original)
+        self.assertIn(b"mnea status --json", original)
         status = self.cli("status")
         self.assertEqual(status["data"]["instructions"], "ok")
         self.assertEqual(status["data"]["open_questions"], 0)

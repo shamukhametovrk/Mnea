@@ -24,7 +24,7 @@ function response(request,state) {
   const title=item=>item.title||item.question||'О проекте'
   const reply=(body,revision=rev)=>({v:1,command:cmd,ok:true,revision,data:body,issues:[]})
   const rows=Object.values(map)
-  if(cmd==='status') return reply({root:'docs',open_questions:1})
+  if(cmd==='status') return reply({root:'mnea',open_questions:1})
   if(cmd==='find') {
     const type=p.get('type')
     return reply({items:rows.filter(r=>!type||r.id.split('-')[0]===type).map(r=>({id:r.id,title:title(r),snippet:r.statement,reason:'list'})),next_cursor:null})

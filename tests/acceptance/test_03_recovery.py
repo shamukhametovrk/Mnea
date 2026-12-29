@@ -1,4 +1,4 @@
-"""Use a separate fault-injection binary; retry each interrupted operation with docs."""
+"""Use a separate fault-injection binary; retry each interrupted operation with mnea."""
 from datetime import datetime
 import json
 import os
@@ -9,7 +9,7 @@ import unittest
 from harness import Harness, EXE
 from test_02_pilot import REQ
 
-FAULT = Path(os.environ.get("DOCS_FAULT_EXE", EXE.with_name("fault" + EXE.suffix))).resolve()
+FAULT = Path(os.environ.get("MNEA_FAULT_EXE", EXE.with_name("fault" + EXE.suffix))).resolve()
 T = 2_000_000_000
 
 
@@ -18,9 +18,9 @@ class Recovery(Harness):
     def fault(self, command, *args, point=None, now=None, cwd=None, stdin=None, rc=0, issue=None):
         env = os.environ.copy()
         if point:
-            env["DOCS_STOP"] = point
+            env["MNEA_STOP"] = point
         if now is not None:
-            env["DOCS_NOW"] = str(now)
+            env["MNEA_NOW"] = str(now)
         source = b"" if stdin is None else json.dumps(stdin, ensure_ascii=False).encode("utf8")
         proc = subprocess.run([FAULT, command, "--json", *args], env=env, cwd=cwd or self.root,
                               timeout=15, capture_output=True, input=source)
@@ -43,7 +43,7 @@ class Recovery(Harness):
                 self.cli("status", rc=3, cwd=root)
                 self.cli("init", cwd=root)
                 self.assertTrue(instructions.read_bytes().startswith(b"existing content"))
-                self.assertEqual(instructions.read_bytes().count(b"<!-- docs:begin -->"), 1)
+                self.assertEqual(instructions.read_bytes().count(b"<!-- mnea:begin -->"), 1)
                 self.assertEqual(self.data("status", cwd=root)["instructions"], "ok")
                 self.assertEqual(self.data("show", "BRD", cwd=root)["items"][0]["record"]["id"], "BRD")
 

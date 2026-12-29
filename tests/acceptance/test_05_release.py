@@ -32,7 +32,7 @@ class SearchIsolation(Harness):
 
 
 @unittest.skipUnless((EXE.parent / "example" / ".docs").is_dir(),
-                     "Set DOCS_EXE to the unpacked distribution to test example/")
+                     "Set MNEA_EXE to the unpacked distribution to test example/")
 class UnpackedDistribution(Harness):
     def test_fresh_machine(self):
         package = self.root.parent / "Пакет с примером"
@@ -71,7 +71,7 @@ class Release(Notes):
         binary = self.root.parent / "Утилиты" / EXE.name
         binary.parent.mkdir()
         shutil.copyfile(EXE, binary)
-        env = dict(os.environ, PATH=str(binary.parent), DOCS_STOP="before-init")
+        env = dict(os.environ, PATH=str(binary.parent), MNEA_STOP="before-init")
         fresh = self.root.parent / "С нуля % & #"
         fresh.mkdir()
         for args, folder in [(("init",), fresh), (("show", "BRD"), fresh),
@@ -133,13 +133,13 @@ class Release(Notes):
         self.assertEqual(self.data("show", "SRC-001", "--asset", cwd=target), expected)
         self.assertNotEqual(self.data("show", "SRC-001", "--asset"), expected)
 
-    @unittest.skipUnless(os.name == "nt" and (EXE.parent / "Backup-Docs.ps1").exists(),
+    @unittest.skipUnless(os.name == "nt" and (EXE.parent / "Backup-Mnea.ps1").exists(),
                          "Requires an unpacked Windows release")
     def test_packaged_backup_script(self):
         pending = self.example("attach")["data"]["plan"]
         target = self.root.parent / "Копия при открытом просмотре"
         shell = shutil.which("pwsh") or shutil.which("powershell")
-        cmd = [shell, "-NoProfile", "-NonInteractive", "-File", EXE.parent / "Backup-Docs.ps1",
+        cmd = [shell, "-NoProfile", "-NonInteractive", "-File", EXE.parent / "Backup-Mnea.ps1",
                "-Root", self.root, "-Destination", target]
         with self.view():
             first = subprocess.run(cmd, capture_output=True, timeout=45)

@@ -80,7 +80,7 @@ func (r *request) show(s snapshot) M {
 	missing := []M{}
 	for _, id := range r.args {
 		if s[id] == nil {
-			m := issue("NOT_FOUND", "Запись не найдена. Проверьте docs history "+id)
+			m := issue("NOT_FOUND", "Запись не найдена. Проверьте mnea history "+id)
 			m["id"] = id
 			missing = append(missing, m)
 		}

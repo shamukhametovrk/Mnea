@@ -2,7 +2,7 @@
 param([string]$Output, [switch]$SkipWebBuild)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
-if (!$Output) { $Output = Join-Path $repo 'bin/docs-windows-x64' }
+if (!$Output) { $Output = Join-Path $repo 'bin/mnea-windows-x64' }
 $Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 if (Test-Path -LiteralPath $Output) { throw "Choose an unused build directory. $Output exists." }
 if (!(Test-Path -LiteralPath "$env:windir/System32/winsqlite3.dll")) { throw 'Windows is required for packaging' }
@@ -29,10 +29,10 @@ try {
     go vet ./...
     Confirm-BuildResult
     $null = New-Item -ItemType Directory -Path $Output
-    $exe = Join-Path $Output 'docs.exe'
+    $exe = Join-Path $Output 'mnea.exe'
     go build -trimpath -ldflags '-s -w' -o $exe .
     Confirm-BuildResult
-    Copy-Item -LiteralPath scripts/Install-Docs.ps1,scripts/Backup-Docs.ps1,README.md -Destination $Output
+    Copy-Item -LiteralPath scripts/Install-Mnea.ps1,scripts/Backup-Mnea.ps1,README.md -Destination $Output
     $licenses = Join-Path $Output 'licenses'
     $null = New-Item -ItemType Directory -Path $licenses
     Copy-Item -LiteralPath web/dist/THIRD_PARTY.md,web/public/fonts/onest-LICENSE.txt,web/public/fonts/unbounded-LICENSE.txt -Destination $licenses
@@ -40,7 +40,7 @@ try {
     $deps = go list -deps -f '{{if .Module}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}{{end}}' .
     Confirm-BuildResult
     foreach ($dep in ($deps | Sort-Object -Unique)) {
-        if (!$dep -or $dep.StartsWith('local/docs|')) { continue }
+        if (!$dep -or $dep.StartsWith('local/mnea|')) { continue }
         $name,$v,$dir = $dep.Split('|')
         $name = $name.Replace('/','-')
         Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -match '^(LICENSE|NOTICE|COPYING)' } | ForEach-Object {

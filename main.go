@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const version = "1.0.0-rc.2"
+const version = "1.0.0-rc.3"
 
 type M = map[string]any
 type request struct {
@@ -98,16 +98,16 @@ var commands = map[string]command{
 
 func help(name string) {
 	if name == "" {
-		fmt.Println("docs", version, "· управление проектной документацией\nВ корне выполните docs init, затем docs view.\nКоманды: init status schema view find show trace check plan apply history diff\nСправка: docs COMMAND --help · docs --version")
+		fmt.Println("Mnea", version, "· управление проектной документацией\nВ корне выполните mnea init, затем mnea view.\nКоманды: init status schema view find show trace check plan apply history diff\nСправка: mnea COMMAND --help · mnea --version")
 		return
 	}
 	c := commands[name]
-	fmt.Printf("docs %s %s [--root DIR] [--json]\n%s\nПример: docs %s\nПо умолчанию используется текущая редакция. --root задаёт точный корень.\nКоды выхода: 1 сбой, 2 ввод, 3 проект, 4 не найдено, 5 данные, 6 конфликт, 7 ресурс.\n", name, c.syntax, c.description, c.example)
+	fmt.Printf("mnea %s %s [--root DIR] [--json]\n%s\nПример: mnea %s\nПо умолчанию используется текущая редакция. --root задаёт точный корень.\nКоды выхода: 1 сбой, 2 ввод, 3 проект, 4 не найдено, 5 данные, 6 конфликт, 7 ресурс.\n", name, c.syntax, c.description, c.example)
 }
 func (r *request) parse(tokens []string) {
 	c, ok := commands[r.cmd]
 	if !ok {
-		usage("Неизвестная команда. Выполните docs --help.")
+		usage("Неизвестная команда. Выполните mnea --help.")
 	}
 	r.flags = map[string][]string{}
 	stop := false
@@ -136,7 +136,7 @@ func (r *request) parse(tokens []string) {
 		r.flags[k] = append(r.flags[k], val)
 	}
 	if len(r.args) < c.min || len(r.args) > c.max || r.cmd == "plan" && (r.has("show") == (len(r.args) == 1)) {
-		usage("Синтаксис: docs " + r.cmd + " " + c.syntax)
+		usage("Синтаксис: mnea " + r.cmd + " " + c.syntax)
 	}
 	if r.has("at") && r.has("plan") || r.has("asset") && (len(r.args) != 1 || r.has("context")) || r.has("mentions") && (r.has("depth") || r.has("direction")) {
 		usage("Несовместимые параметры")
@@ -282,7 +282,7 @@ func main() {
 		return
 	}
 	if argv[0] == "--version" {
-		fmt.Println("docs", version, "· CLI v1")
+		fmt.Println("mnea", version, "· CLI v1")
 		return
 	}
 	if _, ok := commands[argv[0]]; ok && len(argv) == 2 && argv[1] == "--help" {

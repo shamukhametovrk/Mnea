@@ -1,4 +1,4 @@
-"""Black-box harness. Requires only Python 3.11+, a compiled docs executable and spec/."""
+"""Black-box harness. Requires only Python 3.11+, a compiled mnea executable and spec/."""
 from __future__ import annotations
 
 import json
@@ -13,8 +13,8 @@ from urllib.request import build_opener, ProxyHandler
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = ROOT / "spec"
-EXE = Path(os.environ.get("DOCS_EXE", ROOT / "bin" /
-                          ("docs.exe" if os.name == "nt" else "docs"))).resolve()
+EXE = Path(os.environ.get("MNEA_EXE", ROOT / "bin" /
+                          ("mnea.exe" if os.name == "nt" else "mnea"))).resolve()
 HTTP = build_opener(ProxyHandler({}))  # all requests target loopback
 
 
@@ -29,7 +29,7 @@ def tree(path):
 
 class Harness(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="docs-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="mnea-")
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name) / "Личные заметки"
         self.root.mkdir()

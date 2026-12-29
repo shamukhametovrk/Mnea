@@ -1,4 +1,4 @@
-module local/docs
+module local/mnea
 
 go 1.27.1
 
