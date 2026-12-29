@@ -10,8 +10,9 @@ import {Snapshot,type Hit,type Items,type Term} from './model'
 import {html,icon,validId,idGroup,Route,sections,tabs,row,empty,type Markup,type Icon} from './ui'
 import {documentPage,related,addTermLinks} from './docs'
 import {timeline,differences} from './history'
+import {hitLink,highlight} from './passage'
 
-interface Screen {body:Markup; terms?:Term[]; file?:{asset:Asset;name:string}}
+interface Screen {body:Markup; source?:string; terms?:Term[]; file?:{asset:Asset;name:string}}
 const main=document.querySelector('main')!
 const side=document.createElement('aside')
 const notice=document.createElement('div')
@@ -49,7 +50,7 @@ function header(r:Route){
     <div class="crumbs">${back&&html`<a href="${back}">${icon('back')} ${r.path==='diff'?'История':'К документу'}</a>`}
     ${isDoc&&r.path!=='BRD'&&html`<a href="${r.section(group)}">${label}</a> ${icon('next')} ${r.path}`}
     ${r.path==='BRD'&&'Описание проекта'}
-    ${at&&html`<a class="pin" href="${r.change({at:undefined,cursor:undefined})}" title="Открыть текущую редакцию">Закреплённая редакция ${icon('close')}</a>`}</div>
+    ${at&&html`<a class="pin" href="${r.change({at:undefined,cursor:undefined,field:undefined,pos:undefined})}" title="Открыть текущую редакцию">Закреплённая редакция ${icon('close')}</a>`}</div>
     ${isDoc&&html`<a class="history" href="${r.link('history',{ref:r.path,at:undefined})}">${icon('clock')} История</a>`}
   </div>`
 }
@@ -70,7 +71,7 @@ async function results(page:Snapshot,r:Route){
       </select></label></div>`}
     ${r.path==='QST'&&tabs([['open','Открытые'],['resolved','Решённые'],['withdrawn','Снятые'],['','Все']].map(([s,name])=>({name,url:r.change({state:s,cursor:undefined}),selected:s===(state||'')})))}
     ${!found.items.length&&empty(isSearch?'Совпадений нет. Попробуйте другие слова.':state==='open'?'Нет открытых вопросов.':'В этом разделе пока нет материалов.')}
-    <div class="rows">${found.items.map(item=>row(r.link(item.id),item.title,item.id,isSearch?item.snippet:undefined))}</div>
+    <div class="rows">${found.items.map(item=>row(hitLink(r,item,page.revision),item.title,item.id,isSearch?item.snippet:undefined))}</div>
     ${more&&row(r.change({at:page.revision,cursor:more}),'Следующая страница')}`
 }
 
@@ -84,7 +85,7 @@ async function render(page:Snapshot,r:Route):Promise<Screen>{
     const {entry,graph,body}=await documentPage(page,r)
     const diagram=entry.record.id.startsWith('ARCH-')?await details(page,r,entry.record):undefined
     const attached=entry.record.file?await attachment(page,entry.record,r):undefined
-    return {body:html`${body}${diagram}${attached?.block}${related(entry.record,graph,r)}`,terms:entry.terms,file:attached?.file}
+    return {body:html`${body}${diagram}${attached?.block}${related(entry.record,graph,r)}`,source:entry.record.body,terms:entry.terms,file:attached?.file}
   } catch(error) {
     if(error instanceof ServerError && error.code==='NOT_FOUND'){
       return {body:html`<h1>Документ недоступен</h1><p>В этой редакции нет записи ${r.path}.</p>
@@ -125,7 +126,9 @@ async function refresh(){
     const article=document.createElement('div')
     article.className='page'
     article.innerHTML=html`${header(r)}<div class="content">${screen.body}</div>`.value
-    if(screen.terms?.length)addTermLinks(article.querySelector('.content')!,screen.terms,r)
+    const content=article.querySelector<HTMLElement>('.content')!
+    if(screen.terms?.length)addTermLinks(content,screen.terms,r)
+    const match=highlight(content,r,screen.source,screen.file?.asset.content)
     const scroll=shown===key?window.scrollY:positions.get(key)||0
     navigation(r,status.data)
     if(shown===key){
@@ -145,10 +148,15 @@ async function refresh(){
     main.setAttribute('aria-busy','false')
     document.title=(main.querySelector('h1')?.textContent||'Документация')+' · docs'
     etag=status.etag
+    const jump=match&&shown!==key
     shown=key
     pending=false
     notice.hidden=true
-    window.scrollTo(0,scroll)
+    if(jump) {
+      match.tabIndex=-1
+      match.focus({preventScroll:true})
+      match.scrollIntoView({block:'center',behavior:'instant'})
+    } else window.scrollTo(0,scroll)
   } catch(error) {
     if(!signal.aborted) {
       repeat=true

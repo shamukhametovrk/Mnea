@@ -56,6 +56,8 @@ blockquote{margin:15px 0;padding:1px 18px;border-left:3px solid var(--accent)}
 .prose h2>a,.prose h3>a{color:inherit}
 .prose h2>a:hover,.prose h3>a:hover{color:var(--accent)}
 .article-text{white-space:pre-wrap}
+mark{background:var(--accent-bg);color:var(--accent);box-shadow:0 0 0 2px var(--accent-bg);border-radius:2px;box-decoration-break:clone}
+mark:focus{outline:none}
 .criteria{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;max-width:890px}
 dd,dt{margin:0}
 dt{font-weight:600}

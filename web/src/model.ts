@@ -14,7 +14,10 @@ export interface Doc {
 }
 export interface Entry {record:Doc; terms?:Term[]; state?:string; asset?:Metadata}
 export interface Asset {id:string; content:string; encoding:'utf8'|'base64'}
-export interface Hit {id:string;title:string;snippet:string;reason:string}
+export interface Hit {
+  id:string;title:string;snippet:string;reason:string;more_matches?:boolean
+  location?:{field:string;line:number;column:number;length:number;file?:string;section?:string}
+}
 export interface Graph {
   nodes:{id:string;title:string;depth:number}[]
   edges:{source:string;field:string;target:string}[]

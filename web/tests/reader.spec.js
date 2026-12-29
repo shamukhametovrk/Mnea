@@ -1,5 +1,39 @@
 import {test,expect,host} from './fixture.js'
 
+test('Переход по строке в исходник, повторяющаяся фраза и снятие закрепления',async({page,app})=>{
+  const id='SRC-001'
+  app.r1.map[id].file='rules.md'
+  app.r1.assets[id]='# Режимы\r\n\r\n📌 Режим\r\n\r\n📌 Режим\r\n'
+  await page.setViewportSize({width:320,height:680})
+  await page.goto(host+'#'+id+'?at=r1&field=%2Fasset&pos=5.3.5')
+  const mark=page.locator('details.source[open] mark')
+  await expect(mark).toHaveText('Режим')
+  await expect(mark).toBeInViewport()
+  expect(await mark.evaluate(el=>el.previousSibling.textContent.split('\n').length)).toBe(5)
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.locator('.pin').click()
+  await expect(page.locator('mark')).toHaveCount(0)
+  await expect(page).toHaveURL(host+'#'+id)
+})
+
+test('Подсветка сохраняет ссылку на термин и не ломает разметку',async({page,app})=>{
+  app.r1.map.BRD.body='# Холст\n\nНа **холсте** можно рисовать.'
+  await page.goto(host+'#BRD?at=r1&field=%2Fbody&pos=3.6.6')
+  const mark=page.locator('article strong .term mark')
+  await expect(mark).toHaveText('холсте')
+  await mark.click()
+  await expect(page).toHaveURL(host+'#TERM-001?at=r1')
+})
+
+test('Для совпадений в диаграммах открывается исходник, неверная позиция безопасна',async({page,app})=>{
+  app.r1.assets['ART-001']='sequenceDiagram\nAlice->>Bob: Message'
+  await page.goto(host+'#ART-001?at=r1&field=%2Fasset&pos=2.14.7')
+  await expect(page.locator('details.source[open] mark')).toHaveText('Message')
+  await page.goto(host+'#BRD?at=r1&field=%2Fbody&pos=99.2.2')
+  await expect(page.locator('h1')).toHaveText('Личные заметки')
+  await expect(page.locator('mark')).toHaveCount(0)
+})
+
 test('Документы, поиск, переходы и история',async({page,app})=>{
   app.r1.map.BRD.body+='\n### BR-001. Бизнес-требование\nПравило проекта\n'
   await page.goto(host+'#BRD')

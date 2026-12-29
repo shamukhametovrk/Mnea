@@ -77,16 +77,58 @@ async function architecture(page) {
   await search.fill(query)
   await search.press('Enter')
   await main.getByRole('link', { name: /^TERM-001 / }).first().waitFor()
-  const ids = await main.locator('a[href^="#"]').evaluateAll(links => links.map(l => l.hash.slice(1)))
+  const ids = await main.locator('a[href^="#"]').evaluateAll(links => links.map(l => l.hash.slice(1).split('?')[0]))
   const expected = cli(['find', query, '--limit', '5']).data.items.map(i => i.id)
   assert.deepEqual(ids.slice(0, 5), expected)
-  await linked('TERM-001').first().click()
+  await main.locator('.rows a[href^="#TERM-001?"]').first().click()
+  await main.locator('mark').first().waitFor()
+  await main.locator('.pin').click()
   await main.getByRole('heading', { name: 'Упоминания' }).waitFor()
   await linked('UC-001').first().click()
   const term = linked('TERM-001').first()
   await term.focus()
   await term.press('Enter')
   await main.getByRole('heading', { name: 'Упоминания' }).waitFor()
+}
+
+async function searchLocations(page) {
+  const query = async (words, id) => {
+    const input = page.getByRole('searchbox')
+    await input.fill(words)
+    await input.press('Enter')
+    const row = page.locator('main .rows a[href^="#'+id+'?"]')
+    await row.waitFor()
+    await row.click()
+    const mark = page.locator('main mark').first()
+    await mark.waitFor()
+    return mark
+  }
+  const marked = await query('полностью закрывает', names['REQ-014'])
+  assert.equal(await marked.textContent(), 'полностью закрывает')
+  assert.equal(await marked.evaluate(m => m.closest('dd').dataset.field), '/acceptance_criteria/0/given')
+  await page.locator('.pin').click()
+  await page.locator('mark').waitFor({state:'detached'})
+  const file = 'passages.md'
+  const raw = '# Устав\r\n\r\nПеремещение разрешено.\r\n\r\n' +
+      'Остальные условия.\r\n\r\n'.repeat(90) + '## Архив\r\n\r\n📌 Перемещение запрещено в архиве.\r\n'
+  fs.writeFileSync(file,raw,{flag:'wx'})
+  const source = publish([{op:'create',type:'SRC',set:{title:'Ограничения',file},attach:file}])[0].id
+  const pinned = cli(['status']).revision
+  const target = await query('Перемещение запрещено',source)
+  assert.equal(await target.textContent(),'Перемещение запрещено')
+  assert.equal(await target.evaluate(m=>!!m.closest('article')),true)
+  const box = await target.boundingBox()
+  assert.ok(box.y > 0 && box.y < 850, 'Target should be in view')
+  assert.equal(new URLSearchParams(page.url().split('?')[1]).get('at'),pinned)
+  fs.writeFileSync(file,'Перемещение снова разрешено.')
+  publish([{op:'update',id:source,set:{file},attach:file}])
+  await page.reload()
+  await target.waitFor()
+  assert.equal(await target.textContent(),'Перемещение запрещено')
+  await page.locator('.pin').click()
+  await page.locator('article').getByText('Перемещение снова разрешено.').waitFor()
+  assert.equal(await page.locator('mark').count(),0)
+  assert.equal(page.url().split('#')[1],source)
 }
 
 async function formats(page) {
@@ -193,6 +235,8 @@ async function run() {
       await architecture(page)
       await formats(page)
       await history(page)
+      await page.goto(url)
+      await searchLocations(page)
     }
     assert.deepEqual(errors, [])
   } finally {

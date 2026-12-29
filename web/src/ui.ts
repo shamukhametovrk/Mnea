@@ -60,7 +60,7 @@ export class Route {
   change(flags:Flags={}) {return this.link(this.path,{...Object.fromEntries(this.params),...flags})}
   section(group:string) {return this.link(group,group==='QST'?{state:'open'}:{})}
 }
-export function row(url:string,title:string,id?:string,snippet?:string,meta?:string) {
+export function row(url:string,title:string,id?:string,snippet?:string|Markup,meta?:string) {
   return html`<a class="row" href="${url}"><span>${id&&html`<small>${id}</small>`}<strong>${title}</strong>
     ${snippet&&snippet!==title&&html`<span class="snippet">${snippet}</span>`}</span>
     ${meta&&html`<small>${meta}</small>`}${icon('next')}</a>`

@@ -73,28 +73,29 @@ export function addTermLinks(container:HTMLElement,terms:Term[],route:Route){
 }
 
 function scenario(d:Doc){
-  const list=(title:string,items?:string[])=>items&&html`<h2>${title}</h2><ul>${items.map(i=>html`<li>${i}</li>`)}</ul>`
+  const list=(title:string,field:string,items?:string[])=>items&&html`<h2>${title}</h2><ul>${items.map((s,i)=>html`<li data-field="/${field}/${i}">${s}</li>`)}</ul>`
   const step=(id:string)=>(d.main_flow?.findIndex(s=>s.id===id)??-1)+1
-  return html`<p><strong>${d.actor}</strong> · ${d.goal}</p>${list('До начала',d.preconditions)}
-    <h2>Основной сценарий</h2><ol>${d.main_flow?.map(s=>html`<li>${s.action}</li>`)}</ol>
-    ${d.alternatives?.length&&html`<h2>Альтернативы</h2>${d.alternatives.map(a=>html`<div class="block"><small>Перед шагом ${step(a.before_step)}</small>
-      <h3>${a.condition}</h3><ol>${a.steps.map(s=>html`<li>${s}</li>`)}</ol><small>Продолжить с шага ${step(a.resume_at)}</small></div>`)}`}
-    ${list('После завершения',d.postconditions)}`
+  return html`<p><strong data-field="/actor">${d.actor}</strong> · <span data-field="/goal">${d.goal}</span></p>${list('До начала','preconditions',d.preconditions)}
+    <h2>Основной сценарий</h2><ol>${d.main_flow?.map((s,i)=>html`<li data-field="/main_flow/${i}/action">${s.action}</li>`)}</ol>
+    ${d.alternatives?.length&&html`<h2>Альтернативы</h2>${d.alternatives.map((a,i)=>html`<div class="block"><small>Перед шагом ${step(a.before_step)}</small>
+      <h3 data-field="/alternatives/${i}/condition">${a.condition}</h3><ol>${a.steps.map((s,j)=>html`<li data-field="/alternatives/${i}/steps/${j}">${s}</li>`)}</ol><small>Продолжить с шага ${step(a.resume_at)}</small></div>`)}`}
+    ${list('После завершения','postconditions',d.postconditions)}`
 }
 function criteria(d:Doc){
   if(!d.acceptance_criteria?.length)return ''
-  return html`<h2>Критерии приёмки</h2>${d.acceptance_criteria.map(c=>html`<dl class="criteria block">
-    <dt>Дано</dt><dd>${c.given}</dd><dt>Когда</dt><dd>${c.when}</dd><dt>Тогда</dt><dd>${c.then}</dd></dl>`)}`
+  const labels={given:'Дано',when:'Когда',then:'Тогда'}
+  return html`<h2>Критерии приёмки</h2>${d.acceptance_criteria.map((c,i)=>html`<dl class="criteria block">
+    ${(['given','when','then'] as const).map(key=>html`<dt>${labels[key]}</dt><dd data-field="/acceptance_criteria/${i}/${key}">${c[key]}</dd>`)}</dl>`)}`
 }
 
 export function textOf(d:Doc,route:Route){
   const title=d.title||d.question
   const link=d.url&&externalLink(d.url)
-  const narrative=d.statement||d.rule||d.definition||d.description
-  return html`${title&&html`<h1>${title}</h1>`}
-    ${d.kind&&html`<small class="kind">${kinds[d.kind]}${d.technology&&' · '+d.technology}</small>`}
-    ${narrative&&html`<p class="article-text">${narrative}</p>`}
-    ${d.aliases?.length&&html`<p class="muted">Также называют «${d.aliases.join('», «')}»</p>`}
+  const narrative=(['statement','rule','definition','description'] as const).find(key=>d[key])
+  return html`${title&&html`<h1 data-field="${d.title?'/title':'/question'}">${title}</h1>`}
+    ${d.kind&&html`<small class="kind">${kinds[d.kind]}${d.technology&&html` · <span data-field="/technology">${d.technology}</span>`}</small>`}
+    ${narrative&&html`<p class="article-text" data-field="/${narrative}">${d[narrative]}</p>`}
+    ${d.aliases?.length&&html`<p class="muted">Также называют ${d.aliases.map((alias,i)=>html`${i?', ':''}«<span data-field="/aliases/${i}">${alias}</span>»`)}</p>`}
     ${link&&html`<p><a href="${link}" target="_blank" rel="noopener noreferrer">Открыть оригинал ${icon('external')}</a></p>`}
     ${d.main_flow&&scenario(d)}
     ${d.body&&markdown(d.body,route)}

@@ -72,7 +72,7 @@ async function preview(d:Doc,asset:Asset,r:Route,signal:AbortSignal){
   if(asset.encoding!=='utf8')return empty('Для этого файла доступен оригинал.')
   const raw=asset.content
   if(d.id.startsWith('SRC-')){
-    return ['md','markdown'].includes(suffix)?markdown(raw,r):html`<pre class="block">${raw}</pre>`
+    return ['md','markdown'].includes(suffix)?markdown(raw,r):html`<pre class="block" data-preview>${raw}</pre>`
   }
   if(d.kind==='openapi'||d.kind==='asyncapi'){
     const {contract}=await import('./contracts')

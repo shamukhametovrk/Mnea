@@ -4,9 +4,9 @@ import type {Doc,Snapshot} from './model'
 import {empty,html,icon,kinds,row,Route,tabs,type Icon} from './ui'
 import {graphic} from './graphics'
 
-interface Interaction {source:string;target:string;label:string;protocol?:string}
+interface Interaction {source:string;target:string;label:string;protocol?:string;index:number}
 function connected(all:Doc[]) {
-  return all.flatMap(item=>(item.interactions||[]).map(edge=>({...edge,source:item.id})))
+  return all.flatMap(item=>(item.interactions||[]).map((edge,index)=>({...edge,source:item.id,index})))
 }
 function visual(nodes:Doc[],edges:Interaction[],r:Route,system?:string,center?:string){
   const ids=new Set(nodes.map(d=>d.id))
@@ -76,6 +76,10 @@ export async function details(page:Snapshot,r:Route,d:Doc){
   ${nodes.length>0&&html`<h2>Контейнеры</h2>${visual(nodes,connections,r,d.id)}`}
   ${relationships.length>0&&html`<h2>Взаимодействия</h2>${relationships.map(e=>{
     const other=e.source===d.id?e.target:e.source
-    return row(r.link(other),names.get(other)||other,undefined,e.label+(e.protocol?' · '+e.protocol:''),e.source===d.id?'Исходящее':'Входящее')
+    const outgoing=e.source===d.id
+    const field='/interactions/'+e.index
+    const label=outgoing?html`<span data-field="${field}/label">${e.label}</span>${e.protocol&&html` · <span data-field="${field}/protocol">${e.protocol}</span>`}`
+      :e.label+(e.protocol?' · '+e.protocol:'')
+    return row(r.link(other),names.get(other)||other,undefined,label,outgoing?'Исходящее':'Входящее')
   })}`}`
 }
