@@ -76,17 +76,14 @@ func resolve(root string, initial bool) string {
 	}
 	return here
 }
-func connect(path string, create, write bool) *sql.DB {
+func sqliteURI(path, mode string, write bool) string {
 	path = filepath.ToSlash(path)
 	if !strings.HasPrefix(path, "/") {
 		path = "/" + path
 	}
 	uri := url.URL{Scheme: "file", Path: path}
 	q := uri.Query()
-	q.Set("mode", "rw")
-	if create {
-		q.Set("mode", "rwc")
-	}
+	q.Set("mode", mode)
 	if write {
 		q.Set("_txlock", "immediate")
 	}
@@ -94,7 +91,14 @@ func connect(path string, create, write bool) *sql.DB {
 		q.Add("_pragma", s)
 	}
 	uri.RawQuery = q.Encode()
-	db, e := sql.Open("sqlite", uri.String())
+	return uri.String()
+}
+func connect(path string, create, write bool) *sql.DB {
+	mode := "rw"
+	if create {
+		mode = "rwc"
+	}
+	db, e := sql.Open("sqlite", sqliteURI(path, mode, write))
 	must(e)
 	db.SetMaxOpenConns(1)
 	return db
@@ -115,18 +119,33 @@ func openStore(root string, write bool) *sql.DB {
 	}
 	return connect(f, false, write)
 }
-func (r *request) verify(pending bool) (original, expected string) {
+func storageVersion(tx *sql.Tx) int {
 	var version int
-	var state, hash string
-	if e := r.tx.QueryRow("PRAGMA user_version").Scan(&version); e != nil || version == 0 {
+	if e := tx.QueryRow("PRAGMA user_version").Scan(&version); e != nil || version == 0 {
 		if e != nil && (strings.Contains(e.Error(), "SQLITE_BUSY") || strings.Contains(e.Error(), "SQLITE_LOCKED")) {
 			must(e)
 		}
 		conflict("Нет действительной базы проекта")
 	}
-	if version != 1 {
+	if version != 1 && version != 2 {
 		fail(3, "VERSION_MISMATCH", "Неподдерживаемая версия базы. Данные не изменены.")
 	}
+	return version
+}
+func (r *request) requireV2(write bool) {
+	if storageVersion(r.tx) != 2 {
+		fail(3, "VERSION_MISMATCH", "Проверьте обновление проекта командой mnea migrate --dry-run.")
+	}
+	if write {
+		_, _, state := instructions(r.root)
+		if state != "ok" || r.templateHash != digest([]byte(block)) {
+			fail(3, "INSTRUCTIONS_REQUIRED", "Проверьте инструкции проекта командой mnea init --update-instructions --dry-run.")
+		}
+	}
+}
+func (r *request) verify(pending bool) (original, expected string) {
+	storageVersion(r.tx)
+	var state, hash string
 	e := r.tx.QueryRow("SELECT init_state,instructions_hash,coalesce(init_original,''),coalesce(init_expected,'') FROM project WHERE singleton=1").Scan(&state, &hash, &original, &expected)
 	if e != nil || state != "ready" && (!pending || state != "pending") {
 		conflict("Настройка не завершена. Проверьте проект и повторите mnea init.")
@@ -135,7 +154,7 @@ func (r *request) verify(pending bool) (original, expected string) {
 		if state == "pending" {
 			fail(3, "VERSION_MISMATCH", "Завершите настройку той же версией утилиты.")
 		}
-		if !pending {
+		if !pending && r.cmd != "migrate" {
 			r.warn("TEMPLATE_CHANGED", "Доступны другие инструкции. Проверьте mnea init --update-instructions --dry-run.")
 		}
 	}
@@ -184,6 +203,7 @@ func (r *request) bootstrap(from, to string) {
 		must(e)
 		defer tx.Rollback()
 		run(tx, ddl)
+		run(tx, migrationDDL)
 		run(tx, "INSERT INTO project VALUES(1,?,'pending',?,?,?)", token("project"), digest([]byte(block)), from, to)
 		r.rev = token("r")
 		r.seq = 1
@@ -268,6 +288,10 @@ func (r *request) warnings(b []byte) {
 	}
 }
 func (r *request) initProject() M {
+	return r.initWithOriginal("")
+}
+
+func (r *request) initWithOriginal(expectedHash string) M {
 	dry := r.has("dry-run")
 	if !dry {
 		// Use the same initialization lock as docs for existing projects.
@@ -280,6 +304,9 @@ func (r *request) initProject() M {
 		defer lock.Unlock()
 	}
 	old, from, state := instructions(r.root)
+	if expectedHash != "" && from != expectedHash {
+		conflict("После переноса базы изменился AGENTS.md. Проверьте его перед обновлением.")
+	}
 	update := r.has("update-instructions")
 	if update && (state == "missing" || !exists(filepath.Join(r.root, database))) {
 		conflict("Нет настроенного проекта с блоком инструкций. Проверьте mnea init --dry-run.")
@@ -314,6 +341,7 @@ func (r *request) initProject() M {
 		defer tx.Rollback()
 		r.tx = tx
 		original, expected := r.verify(true)
+		r.requireV2(false)
 		if r.storedState(old, state) == "modified" {
 			conflict("Изменён блок AGENTS.md. Проверьте маркеры и содержимое.")
 		}
@@ -386,6 +414,16 @@ func installInstructions(root, from string, b []byte) {
 }
 func (r *request) status() M {
 	b, _, state := instructions(r.root)
+	v := storageVersion(r.tx)
+	compatible := v == 2 && state == "ok" && r.templateHash == digest([]byte(block))
+	capabilities := []string{"snapshots"}
+	var activity int64
+	if v == 2 {
+		must(r.tx.QueryRow("SELECT tick FROM activity WHERE singleton=1").Scan(&activity))
+		if compatible {
+			capabilities = append(capabilities, "review", "workspace", "review_link", "drafts", "assets", "takeover")
+		}
+	}
 	state = r.storedState(b, state)
 	r.warnings(b)
 	if state != "ok" {
@@ -399,5 +437,6 @@ func (r *request) status() M {
 	if !valid {
 		invalid("Некорректный ID бизнес-требования")
 	}
-	return M{"root": r.root, "instructions": state, "open_questions": count, "next_br": fmt.Sprintf("BR-%03d", n.Add(n, big.NewInt(1)))}
+	return M{"root": r.root, "instructions": state, "open_questions": count, "next_br": fmt.Sprintf("BR-%03d", n.Add(n, big.NewInt(1))),
+		"storage_version": v, "instructions_compatible": compatible, "capabilities": capabilities, "activity": activity}
 }

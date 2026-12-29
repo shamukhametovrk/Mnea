@@ -28,7 +28,7 @@ func (r *request) view() M {
 			fail(4, "PLAN_NOT_FOUND", "Предложение не найдено.")
 		}
 		ref = "proposal"
-	} else if r.snapshot()[ref] == nil {
+	} else if r.ws == nil && r.snapshot()[ref] == nil {
 		fail(4, "NOT_FOUND", "Запись не найдена.")
 	}
 	l, e := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(r.number("port", 0, 1, 65535)))
@@ -38,6 +38,9 @@ func (r *request) view() M {
 	host := l.Addr().String()
 	origin := "http://" + host
 	address := origin + "/#" + ref
+	if r.ws != nil {
+		address = origin + "/#launch=" + r.ws.launch
+	}
 	session := ""
 	var idle *time.Timer
 	var cleanup func()
@@ -60,6 +63,9 @@ func (r *request) view() M {
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		if req.Host != host || req.Header.Get("Origin") != "" && req.Header.Get("Origin") != origin || req.Header.Get("Sec-Fetch-Site") == "cross-site" {
 			http.Error(w, "Forbidden", 403)
+			return
+		}
+		if r.ws != nil && strings.HasPrefix(req.URL.Path, "/api/") && r.ws.api(r.root, origin, w, req, strings.TrimPrefix(req.URL.Path, "/api/")) {
 			return
 		}
 		if req.Method != "GET" && req.Method != "HEAD" {
@@ -95,6 +101,14 @@ func (r *request) view() M {
 			http.NotFound(w, req)
 			return
 		}
+		if cmd == "diff" && r.ws == nil {
+			for _, a := range req.URL.Query()["arg"] {
+				if strings.Contains(a, ":") {
+					http.Error(w, "Forbidden", 403)
+					return
+				}
+			}
+		}
 		args := []string{"--root", r.root}
 		q := req.URL.Query()
 		preview := q.Has("preview")
@@ -111,7 +125,7 @@ func (r *request) view() M {
 			if k == "arg" || k == "preview" || k == "records" {
 				continue
 			}
-			if k == "plan" || k == "root" || k == "json" || k == "" || strings.HasPrefix(k, "-") {
+			if r.ws == nil && (k == "version" || k == "plan") || k == "root" || k == "json" || k == "" || strings.HasPrefix(k, "-") {
 				http.Error(w, "Bad request", 400)
 				return
 			}
@@ -124,7 +138,10 @@ func (r *request) view() M {
 		}
 		args = append(args, "--")
 		args = append(args, q["arg"]...)
-		call := &request{cmd: cmd, boundPlan: plan, preview: preview, recordsOnly: recordsOnly}
+		call := &request{cmd: cmd, browser: true, boundPlan: plan, preview: preview, recordsOnly: recordsOnly}
+		if r.ws != nil {
+			call.workspaceProject = r.ws.project
+		}
 		if cmd == "proposal" {
 			call.cmd = "status"
 			call.proposalPage = true
@@ -139,6 +156,9 @@ func (r *request) view() M {
 		}
 		if cmd == "status" && rc == 0 {
 			key := call.rev
+			if r.ws != nil {
+				key += "." + fmt.Sprint(obj(out["data"])["activity"])
+			}
 			if plan != "" {
 				key += "." + digest(asJSON(obj(out["data"])["proposal"]))
 			}
@@ -165,18 +185,25 @@ func (r *request) view() M {
 		} else {
 			go func() {
 				if launcher.Wait() != nil {
-					fmt.Fprintln(os.Stderr, "Не удалось открыть браузер. Откройте", address)
+					fmt.Fprintln(os.Stderr, "Не удалось открыть браузер.")
 				}
 			}()
 		}
 	}
 	r.serve = func() {
+		if r.ws != nil {
+			stop := time.AfterFunc(8*time.Hour+10*time.Minute, func() { _ = l.Close() })
+			defer stop.Stop()
+		}
 		if cleanup != nil {
 			defer cleanup()
 		}
 		if err := server.Serve(l); err != nil && idle == nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
+	}
+	if r.ws != nil {
+		return M{"url": address, "scope": r.ws.scope}
 	}
 	if plan != "" {
 		return M{"url": address, "mode": "proposal"}

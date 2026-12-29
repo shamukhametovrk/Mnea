@@ -11,10 +11,18 @@ import (
 	"strings"
 )
 
-const version = "1.0.0-rc.4"
+const version = "2.0.0-dev.1"
 
 type M = map[string]any
 type request struct {
+	browser          bool
+	ws               *localWorkspace
+	scope, filename  string
+	rawAsset         bool
+	assetBytes       []byte
+	op               *operation
+	workspaceProject string
+
 	boundPlan             string
 	proposalPage, preview bool
 	recordsOnly           bool
@@ -86,23 +94,29 @@ type command struct {
 }
 
 var commands = map[string]command{
-	"init":    {"[--update-instructions] [--dry-run]", "init --dry-run", "Подготовить текущую папку. --update-instructions обновляет целый блок существующего проекта. --dry-run только показывает будущие действия.", "dry-run update-instructions", 0, 0},
-	"status":  {"", "status --json", "Корень, состояние инструкций, текущая редакция, число открытых вопросов и следующий BR.", "", 0, 0},
-	"schema":  {"NAME", "schema REQ", "Имена: change, record, response, BRD, BR, BRL, UC, REQ, TERM, ARCH, ART, SRC, QST, GUIDE.", "", 1, 1},
-	"view":    {"[REF | --plan PLAN] [--port N] [--no-open] [--background]", "view BRD --no-open", "Открыть документ или предложение в браузере. --background запускает фоновый просмотр одного плана без открытия окна.", "port no-open plan background", 0, 1},
-	"find":    {"[QUERY] [--type TYPE] [--kind KIND] [--state STATE] [--limit N] [--cursor TOKEN] [--at REV]", "find карточки --type REQ", "Поиск. Без запроса выводит список. --type можно повторять. Лимит по умолчанию 20 (1–100).", "type kind state limit cursor at", 0, 1},
-	"show":    {"REF... [--at REV | --plan PLAN] [--asset | --context]", "show REQ-001 --context", "Чтение в указанном порядке. --context добавляет прямые связи в обе стороны. --asset читает один оригинал.", "asset context at plan", 1, 1000000},
-	"trace":   {"REF [--direction in|out|both] [--depth N] [--mentions] [--at REV]", "trace TERM-001 --mentions", "Связи в обе стороны, по умолчанию один переход (1–5). Для TERM можно запросить упоминания.", "direction depth mentions at", 1, 1},
-	"check":   {"[--at REV]", "check --json", "Проверить все записи и связи.", "at", 0, 0},
-	"plan":    {"FILE | - | --show PLAN", "plan change.yaml --json", "Проверить YAML/JSON и подготовить изменение на 24 часа. - читает stdin. --show открывает готовый план.", "show", 0, 1},
-	"apply":   {"PLAN", "apply p_example", "После подтверждения владельца сохранить ровно одну редакцию. При потере ответа повторите тот же идентификатор.", "", 1, 1},
-	"history": {"[REF] [--limit N] [--cursor TOKEN]", "history BRD", "Последние изменения, по умолчанию 20 (1–100).", "limit cursor", 0, 1},
-	"diff":    {"FROM TO [REF]", "diff r_example current BRD", "Сравнить редакции или один материал между ними.", "", 2, 3},
+	"migrate":    {"[--dry-run]", "migrate --dry-run", "Проверить и обновить формат базы с резервной копией.", "dry-run", 0, 0},
+	"web":        {"[--background] [--no-open] [--port N]", "web", "Рабочая область владельца.", "background no-open port", 0, 0},
+	"review":     {"list|show|submit|source|comment|resolve|decide|replace|link|take|publish-edit ...", "review list --json", "Согласование точной версии. Для записи нужны --key и метка --if-seen для уже переданной версии.", "state cursor key if-seen title text comment reason target reply background no-open", 1, 3},
+	"discussion": {"show|comment|resolve REV [COMMENT]", "discussion show r_example --json", "Обсуждение опубликованной редакции.", "key if-seen text target reply", 2, 3},
+	"draft":      {"list|show|new|save|rebase|check|publish|discard|copy|upload ...", "draft list --json", "Черновики рабочей области. Запись с --key и --if-seen для изменений.", "key if-seen", 1, 3},
+	"receipt":    {"KEY", "receipt request_1 --json", "Восстановить результат операции.", "", 1, 1},
+	"init":       {"[--update-instructions] [--dry-run]", "init --dry-run", "Подготовить текущую папку. --update-instructions обновляет целый блок существующего проекта. --dry-run только показывает будущие действия.", "dry-run update-instructions", 0, 0},
+	"status":     {"", "status --json", "Корень, состояние инструкций, текущая редакция, число открытых вопросов и следующий BR.", "", 0, 0},
+	"schema":     {"NAME", "schema REQ", "Имена: change, record, response, BRD, BR, BRL, UC, REQ, TERM, ARCH, ART, SRC, QST, GUIDE.", "", 1, 1},
+	"view":       {"[REF | --plan PLAN] [--port N] [--no-open] [--background]", "view BRD --no-open", "Открыть документ или предложение в браузере. --background запускает фоновый просмотр одного плана без открытия окна.", "port no-open plan background", 0, 1},
+	"find":       {"[QUERY] [--type TYPE] [--kind KIND] [--state STATE] [--limit N] [--cursor TOKEN] [--at REV]", "find карточки --type REQ", "Поиск. Без запроса выводит список. --type можно повторять. Лимит по умолчанию 20 (1–100).", "type kind state limit cursor at version plan", 0, 1},
+	"show":       {"REF... [--at REV | --plan PLAN] [--asset | --context]", "show REQ-001 --context", "Чтение в указанном порядке. --context добавляет прямые связи в обе стороны. --asset читает один оригинал.", "asset context at plan version", 1, 1000000},
+	"trace":      {"REF [--direction in|out|both] [--depth N] [--mentions] [--at REV]", "trace TERM-001 --mentions", "Связи в обе стороны, по умолчанию один переход (1–5). Для TERM можно запросить упоминания.", "direction depth mentions at version plan", 1, 1},
+	"check":      {"[--at REV]", "check --json", "Проверить все записи и связи.", "at", 0, 0},
+	"plan":       {"FILE | - | --show PLAN", "plan change.yaml --json", "Проверить YAML/JSON и подготовить изменение на 24 часа. - читает stdin. --show открывает готовый план.", "show from-version if-seen key", 0, 1},
+	"apply":      {"PLAN", "apply p_example", "После подтверждения владельца сохранить ровно одну редакцию. При потере ответа повторите тот же идентификатор.", "", 1, 1},
+	"history":    {"[REF] [--limit N] [--cursor TOKEN]", "history BRD", "Последние изменения, по умолчанию 20 (1–100).", "limit cursor", 0, 1},
+	"diff":       {"FROM TO [REF]", "diff r_example current BRD", "Сравнить редакции или один материал между ними.", "", 2, 3},
 }
 
 func help(name string) {
 	if name == "" {
-		fmt.Println("Mnea", version, "· управление проектной документацией\nВ корне выполните mnea init, затем mnea view.\nКоманды: init status schema view find show trace check plan apply history diff\nСправка: mnea COMMAND --help · mnea --version")
+		fmt.Println("Mnea", version, "· управление проектной документацией\nВ корне выполните mnea init, затем mnea view.\nКоманды: init status schema view web migrate find show trace check plan apply history diff review discussion draft receipt\nСправка: mnea COMMAND --help · mnea --version")
 		return
 	}
 	c := commands[name]
@@ -126,7 +140,7 @@ func (r *request) parse(tokens []string) {
 			continue
 		}
 		k := strings.TrimPrefix(t, "--")
-		if k == t || !slices.Contains(strings.Fields(c.flags+" root json"), k) || r.has(k) && k != "type" {
+		if k == t || !slices.Contains(strings.Fields(c.flags+" root json"), k) || r.has(k) && k != "type" && k != "comment" {
 			usage("Неизвестный или повторный параметр " + t)
 		}
 		val := "true"
@@ -142,10 +156,13 @@ func (r *request) parse(tokens []string) {
 	if len(r.args) < c.min || len(r.args) > c.max || r.cmd == "plan" && (r.has("show") == (len(r.args) == 1)) {
 		usage("Синтаксис: mnea " + r.cmd + " " + c.syntax)
 	}
-	if r.has("at") && r.has("plan") || r.has("asset") && (len(r.args) != 1 || r.has("context")) || r.has("mentions") && (r.has("depth") || r.has("direction")) {
+	if r.has("version") && (r.has("at") || r.has("plan")) || r.has("at") && r.has("plan") || r.has("asset") && (len(r.args) != 1 || r.has("context")) || r.has("mentions") && (r.has("depth") || r.has("direction")) {
 		usage("Несовместимые параметры")
 	}
-	if r.has("background") && (!r.has("plan") || r.has("port")) {
+	if r.cmd == "plan" && (r.has("from-version") && r.has("show") || !r.has("from-version") && (r.has("if-seen") || r.has("key"))) {
+		usage("Укажите файл и источник для замены или используйте обычный план.")
+	}
+	if r.cmd == "view" && r.has("background") && (!r.has("plan") || r.has("port")) {
 		usage("--background требует --plan и автоматический выбор порта.")
 	}
 	if r.cmd == "view" && r.has("plan") && len(r.args) > 0 {
@@ -169,7 +186,20 @@ func (r *request) execute(tokens []string) (out M, status int) {
 		out["issues"] = r.issues
 		out["revision"] = nullable(r.rev)
 	}()
-	r.parse(tokens)
+	if tokens != nil {
+		r.parse(tokens)
+	}
+	if r.cmd == "web" || r.cmd == "migrate" || r.cmd == "review" || r.cmd == "draft" || r.cmd == "discussion" || r.cmd == "receipt" || r.has("from-version") || r.has("version") {
+		out["v"] = 2
+		if r.op == nil {
+			r.cliOperation()
+		}
+		if r.op != nil {
+			out["command"] = r.op.name()
+		} else if r.cmd == "review" {
+			out["command"] = "review.link"
+		}
+	}
 	out["data"] = r.run()
 	out["ok"] = true
 	return
@@ -183,8 +213,11 @@ func (r *request) run() M {
 	if r.cmd == "init" {
 		return r.initProject()
 	}
-	write := r.cmd == "apply" || r.cmd == "plan" && !r.has("show")
-	if r.cmd == "plan" && write {
+	if r.cmd == "migrate" {
+		return r.migrate()
+	}
+	write := r.op != nil && r.op.write || r.cmd == "apply" || r.cmd == "plan" && !r.has("show")
+	if r.cmd == "plan" && write && r.op == nil {
 		r.input = readInput(r.args[0])
 	}
 	db := openStore(r.root, write)
@@ -194,6 +227,12 @@ func (r *request) run() M {
 	r.tx = tx
 	defer tx.Rollback()
 	r.verify(false)
+	if r.workspaceProject != "" && r.workspaceProject != r.projectID() {
+		fail(3, "FORBIDDEN", "Изменился проект. Откройте рабочую область заново.")
+	}
+	if write || r.op != nil || r.cmd == "web" || r.cmd == "review" {
+		r.requireV2(write)
+	}
 	r.selectRev(r.flag("at"))
 	if r.preview || r.proposalPage {
 		result := r.readProposal()
@@ -203,13 +242,27 @@ func (r *request) run() M {
 		}
 	}
 	var data M
-	switch r.cmd {
-	case "status":
+	switch {
+	case r.op != nil:
+		data = r.operate()
+	case r.cmd == "web" || r.cmd == "review":
+		scope := "workspace"
+		if r.cmd == "review" {
+			scope = "review:" + r.args[1]
+			r.reviewRow(r.args[1])
+		}
+		project := r.projectID()
+		must(tx.Commit())
+		return r.startWorkspace(scope, project)
+	case r.cmd == "status":
 		data = r.status()
 		if r.boundPlan != "" {
 			data["proposal"] = r.proposalState(r.boundPlan)
 		}
-	case "view":
+	case r.cmd == "view":
+		if r.has("plan") && pinned(tx, r.flag("plan")) {
+			changed("REVIEW_REQUIRED", "Откройте версию в рабочей области.")
+		}
 		if r.has("background") {
 			plan := r.flag("plan")
 			switch r.proposalState(plan)["state"] {
@@ -228,17 +281,13 @@ func (r *request) run() M {
 			}
 		}
 		data = r.view()
-	case "show":
-		if r.has("plan") {
-			data = r.work()
-		} else {
-			data = r.show(r.snapshot())
-		}
+	case slices.Contains([]string{"show", "find", "history", "trace", "check", "diff"}, r.cmd):
+		data = r.readData()
 	default:
 		data = r.work()
 	}
 	must(tx.Commit())
-	if r.cmd == "apply" {
+	if write {
 		checkpoint("after-commit")
 	}
 	return data
@@ -280,7 +329,7 @@ func printHuman(r *request, out M) {
 			}
 		}
 		return
-	case "view":
+	case "view", "web":
 		fmt.Println(data["url"])
 		return
 	case "show":
@@ -319,7 +368,7 @@ func main() {
 		return
 	}
 	if argv[0] == "--version" {
-		fmt.Println("mnea", version, "· CLI v1")
+		fmt.Println("mnea", version, "· CLI v1 + v2")
 		return
 	}
 	if _, ok := commands[argv[0]]; ok && len(argv) == 2 && argv[1] == "--help" {

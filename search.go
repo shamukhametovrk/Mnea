@@ -237,7 +237,7 @@ func (r *request) filters() func(string, *doc) bool {
 	}
 }
 func (r *request) fts(query [][]string) map[string]bool {
-	if r.preview {
+	if r.preview || r.draft != nil {
 		return nil
 	}
 	var seq, algo int
@@ -340,6 +340,9 @@ func (r *request) find(q string, s snapshot) []M {
 			continue
 		}
 		scores[id] = score
+		if k := str(d.fields["kind"]); k != "" {
+			item["kind"] = k
+		}
 		items = append(items, item)
 	}
 	slices.SortStableFunc(items, func(a, b M) int { return scores[str(b["id"])] - scores[str(a["id"])] })

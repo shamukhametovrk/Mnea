@@ -80,7 +80,7 @@ func (r *request) assetSelection() any {
 		if r.has("mentions") {
 			return nil
 		}
-	case "view", "status":
+	case "view", "status", "history":
 	default:
 		return nil
 	}

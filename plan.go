@@ -310,14 +310,18 @@ func (r *request) prepare() M {
 	expiry := clock().UTC().Truncate(time.Second).Add(time.Hour * 24)
 	preview := M{"plan": plan, "expires_at": expiry.Format(time.RFC3339), "assigned": assigned, "changes": filtered, "affected": M{"before": affected(before), "after": affected(after)}, "review_questions": qs}
 	tx := r.tx
-	run(tx, "DELETE FROM plans WHERE expires_at<=?", clock().Unix())
+	forgetExpired(tx)
 	run(tx, "INSERT INTO plans VALUES(?,?,?,1,?)", plan, r.seq, expiry.Unix(), string(asJSON(preview)))
 	for _, id := range order {
 		if changed[id] == nil {
 			continue
 		}
 		if d := after[id]; d != nil {
-			run(tx, "INSERT INTO planned_files VALUES(?,?,?,?,?,?,?)", plan, id, ops[id], docPath(id), d.raw, assetPath(id, d), d.asset)
+			var assetHash any
+			if d.asset != nil {
+				assetHash = putBlob(tx, d.asset)
+			}
+			run(tx, "INSERT INTO planned_files VALUES(?,?,?,?,?,?,?)", plan, id, ops[id], docPath(id), putBlob(tx, d.raw), assetPath(id, d), assetHash)
 		} else {
 			run(tx, "INSERT INTO planned_files(plan_id,id,op) VALUES(?,?,'delete')", plan, id)
 		}
@@ -334,6 +338,10 @@ func docPath(id string) string {
 	return strings.ToLower(typ(id)) + "/" + id + ".yaml"
 }
 func (r *request) openPlan(plan string) (M, snapshot) {
+	return r.openChecked(plan, false)
+}
+func (r *request) openChecked(plan string, reviewed bool) (M, snapshot) {
+	checkPlanAccess(r.tx, plan, reviewed)
 	var seq, format int
 	var expires int64
 	var raw, base string
@@ -347,10 +355,10 @@ func (r *request) openPlan(plan string) (M, snapshot) {
 		fail(4, "PLAN_NOT_FOUND", msg)
 	}
 	must(e)
-	if format != 1 {
+	if format != 1 && format != 2 {
 		fail(3, "VERSION_MISMATCH", "Несовместимый формат плана.")
 	}
-	if clock().Unix() >= expires {
+	if !reviewed && clock().Unix() >= expires {
 		fail(6, "PLAN_EXPIRED", "Срок плана истёк.")
 	}
 	if r.cmd == "apply" && r.rev != base {
@@ -361,15 +369,26 @@ func (r *request) openPlan(plan string) (M, snapshot) {
 	var m M
 	must(json.Unmarshal([]byte(raw), &m))
 	s := r.snapshot()
-	rows, e := r.tx.Query(`SELECT id,op,doc,
-		CASE WHEN ?1 IS NULL OR id IN (SELECT value FROM json_each(?1)) THEN asset END
-		FROM planned_files WHERE plan_id=?2`, r.assetSelection(), plan)
+	query := `SELECT id,op,doc,
+		CASE WHEN ?1 IS NULL OR id IN (SELECT value FROM json_each(?1)) THEN asset END,
+		NULL,NULL FROM planned_files WHERE plan_id=?2`
+	if storageVersion(r.tx) == 2 {
+		query = `SELECT p.id,p.op,d.content,a.content,p.doc_hash,a.hash
+			FROM planned_files p LEFT JOIN blobs d ON d.hash=p.doc_hash
+			LEFT JOIN blobs a ON a.hash=p.asset_hash AND (?1 IS NULL OR p.id IN (SELECT value FROM json_each(?1)))
+			WHERE p.plan_id=?2`
+	}
+	rows, e := r.tx.Query(query, r.assetSelection(), plan)
 	must(e)
 	defer rows.Close()
 	for rows.Next() {
 		var id, op string
 		var b, a []byte
-		must(rows.Scan(&id, &op, &b, &a))
+		var docHash, assetHash sql.NullString
+		must(rows.Scan(&id, &op, &b, &a, &docHash, &assetHash))
+		if docHash.Valid && digest(b) != docHash.String || assetHash.Valid && digest(a) != assetHash.String {
+			invalid("Повреждены байты плана для " + id)
+		}
 		if op == "delete" {
 			delete(s, id)
 		} else {
@@ -381,7 +400,11 @@ func (r *request) openPlan(plan string) (M, snapshot) {
 	return m, s
 }
 func (r *request) publish(plan string) M {
+	return r.publishChecked(plan, false)
+}
+func (r *request) publishChecked(plan string, reviewed bool) M {
 	tx := r.tx
+	checkPlanAccess(tx, plan, reviewed)
 	var base, rev, idsJSON string
 	err := tx.QueryRow("SELECT a.rev,b.rev,b.changed_ids FROM revisions a JOIN revisions b ON a.seq=b.parent WHERE b.plan_id=?", plan).Scan(&base, &rev, &idsJSON)
 	if err == nil {
@@ -391,7 +414,15 @@ func (r *request) publish(plan string) M {
 	if !errors.Is(err, sql.ErrNoRows) {
 		must(err)
 	}
-	m, s := r.openPlan(plan)
+	if !reviewed {
+		checkIndependent(tx, plan)
+	}
+	m, s := r.openChecked(plan, reviewed)
+	var head int
+	must(tx.QueryRow("SELECT max(seq) FROM revisions").Scan(&head))
+	if head != r.seq {
+		stale()
+	}
 	r.check(s)
 	base = r.rev
 	actual := map[string]M{}
@@ -416,11 +447,6 @@ func (r *request) publish(plan string) M {
 	for _, id := range ids {
 		run(tx, "UPDATE versions SET until=? WHERE id=? AND until IS NULL", seq, id)
 	}
-	blob := func(b []byte) string {
-		h := digest(b)
-		run(tx, "INSERT OR IGNORE INTO blobs VALUES(?,?)", h, b)
-		return h
-	}
 	for _, id := range ids {
 		d := s[id]
 		if d == nil {
@@ -432,14 +458,19 @@ func (r *request) publish(plan string) M {
 		}
 		var ah any
 		if d.asset != nil {
-			ah = blob(d.asset)
+			ah = putBlob(tx, d.asset)
 		}
-		run(tx, "INSERT INTO versions VALUES(?,?,NULL,?,?,?,?)", id, seq, docPath(id), blob(d.raw), assetPath(id, d), ah)
+		run(tx, "INSERT INTO versions VALUES(?,?,NULL,?,?,?,?)", id, seq, docPath(id), putBlob(tx, d.raw), assetPath(id, d), ah)
 	}
 	r.seq = seq
 	r.rev = rev
 	r.index(s)
-	run(tx, "DELETE FROM plans WHERE plan_id=? OR expires_at<=?", plan, clock().Unix())
+	if reviewed {
+		run(tx, "DELETE FROM planned_files WHERE plan_id=?", plan)
+	} else {
+		run(tx, "DELETE FROM plans WHERE plan_id=?", plan)
+	}
+	forgetExpired(tx)
 	checkpoint("before-commit")
 	return M{"plan": plan, "base": base, "ids": ids, "replayed": false}
 }

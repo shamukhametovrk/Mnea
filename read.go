@@ -17,29 +17,9 @@ func (r *request) work() M {
 			m, _ := r.openPlan(r.flag("show"))
 			return m
 		}
-		return r.prepare()
-	case "show":
-		_, s := r.openPlan(r.flag("plan"))
-		return r.show(s)
+		return r.preparePackage(r.input, planOrigin{kind: "direct"})
 	case "apply":
-		return r.publish(r.args[0])
-	case "check":
-		return r.check(r.snapshot())
-	case "trace":
-		return r.trace(r.snapshot())
-	case "history", "find":
-		return r.page()
-	case "diff":
-		var filter string
-		if len(r.args) == 3 {
-			filter = r.args[2]
-		}
-		a, b := r.revSeq(r.args[0]), r.revSeq(r.args[1])
-		left, right := r.at(a), r.at(b)
-		var from, to string
-		must(r.tx.QueryRow("SELECT a.rev,b.rev FROM revisions a,revisions b WHERE a.seq=? AND b.seq=?", a, b).Scan(&from, &to))
-		r.rev = to
-		return M{"from": from, "to": to, "changes": diff(left, right, filter), "titles": comparisonTitles(left, right)}
+		return r.directPublish(r.args[0])
 	}
 	usage("Нет такой команды.")
 	return nil
@@ -56,7 +36,7 @@ func (r *request) trace(s snapshot) M {
 		out := []M{}
 		for _, m := range s.mentions() {
 			if m.term == id {
-				out = append(out, M{"id": m.source, "field": m.field, "match": m.match, "snippet": m.snippet})
+				out = append(out, M{"id": m.source, "type": typ(m.source), "kind": s[m.source].fields["kind"], "field": m.field, "match": m.match, "snippet": m.snippet})
 			}
 		}
 		return M{"mentions": out}
@@ -79,7 +59,9 @@ func (s snapshot) graph(id string, edges []M, depth int, direction string) M {
 		current := todo[0]
 		todo = todo[1:]
 		level := seen[current]
-		nodes = append(nodes, M{"id": current, "title": s[current].title(), "depth": level})
+		node := metadata(current, s[current])
+		node["depth"] = level
+		nodes = append(nodes, node)
 		if level >= depth {
 			continue
 		}
@@ -130,7 +112,7 @@ func (r *request) page() M {
 	if r.has("cursor") {
 		raw, err := base64.RawURLEncoding.DecodeString(r.flag("cursor"))
 		var c cursor
-		if err != nil || json.Unmarshal(raw, &c) != nil || signature != c.Query || c.Offset <= 0 || r.preview && c.Rev != r.rev {
+		if err != nil || json.Unmarshal(raw, &c) != nil || signature != c.Query || c.Offset <= 0 || r.draft != nil && c.Rev != r.rev {
 			fail(6, "CURSOR_EXPIRED", "Повторите запрос с первой страницы.")
 		}
 		if r.tx.QueryRow("SELECT seq FROM revisions WHERE rev=?", c.Rev).Scan(&r.seq) != nil {
@@ -156,6 +138,11 @@ func (r *request) page() M {
 	var next any
 	if end < len(items) {
 		next = base64.RawURLEncoding.EncodeToString(asJSON(cursor{r.rev, signature, end}))
+	}
+	if r.cmd == "history" {
+		for _, item := range items[offset:end] {
+			r.historyInfo(item)
+		}
 	}
 	return M{"items": items[offset:end], "next_cursor": next}
 }
