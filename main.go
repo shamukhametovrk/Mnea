@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const version = "0.4.0"
+const version = "1.0.0-rc.1"
 
 type M = map[string]any
 type request struct {

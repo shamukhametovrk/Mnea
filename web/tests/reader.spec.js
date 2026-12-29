@@ -89,7 +89,7 @@ test('Обратный переход к решённому вопросу до�
   question.resolved_by='REQ-014'
   await page.goto(host+'#REQ-014')
   await page.locator('.row[href="#QST-001"]').click()
-  await expect(page.locator('h2')).toHaveText('Основание решения')
+  await expect(page.getByRole('heading',{name:'Основание решения'})).toBeVisible()
   await page.locator('.row[href="#REQ-014"]').click()
   await expect(page.locator('.criteria')).toHaveCount(2)
 })

@@ -1,0 +1,69 @@
+[CmdletBinding()]
+param([string]$Output, [switch]$SkipWebBuild)
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
+if (!$Output) { $Output = Join-Path $repo 'bin/docs-windows-x64' }
+$Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+if (Test-Path -LiteralPath $Output) { throw "Choose an unused build directory. $Output exists." }
+if (!(Test-Path -LiteralPath "$env:windir/System32/winsqlite3.dll")) { throw 'Windows is required for packaging' }
+function Confirm-BuildResult {
+    if ($LASTEXITCODE -ne 0) { throw "Build tool returned $LASTEXITCODE" }
+}
+$previousEncoding = $OutputEncoding
+$previousConsole = [Console]::OutputEncoding
+Push-Location -LiteralPath $repo
+try {
+    $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    if ((go env GOOS) -ne 'windows' -or (go env GOARCH) -ne 'amd64') { throw 'Expected windows/amd64' }
+    if (!$SkipWebBuild) {
+        Push-Location web
+        try {
+            npm.cmd ci --no-audit --no-fund
+            Confirm-BuildResult
+            npm.cmd run build
+            Confirm-BuildResult
+        } finally { Pop-Location }
+    }
+    go test -count=1 ./...
+    Confirm-BuildResult
+    go vet ./...
+    Confirm-BuildResult
+    $null = New-Item -ItemType Directory -Path $Output
+    $exe = Join-Path $Output 'docs.exe'
+    go build -trimpath -ldflags '-s -w' -o $exe .
+    Confirm-BuildResult
+    Copy-Item -LiteralPath scripts/Install-Docs.ps1,scripts/Backup-Docs.ps1,README.md -Destination $Output
+    $licenses = Join-Path $Output 'licenses'
+    $null = New-Item -ItemType Directory -Path $licenses
+    Copy-Item -LiteralPath web/dist/THIRD_PARTY.md,web/public/fonts/onest-LICENSE.txt,web/public/fonts/unbounded-LICENSE.txt -Destination $licenses
+    Copy-Item -LiteralPath (Join-Path (go env GOROOT) 'LICENSE') -Destination (Join-Path $licenses 'go.txt')
+    $deps = go list -deps -f '{{if .Module}}{{.Module.Path}}|{{.Module.Version}}|{{.Module.Dir}}{{end}}' .
+    Confirm-BuildResult
+    foreach ($dep in ($deps | Sort-Object -Unique)) {
+        if (!$dep -or $dep.StartsWith('local/docs|')) { continue }
+        $name,$v,$dir = $dep.Split('|')
+        $name = $name.Replace('/','-')
+        Get-ChildItem -LiteralPath $dir -File | Where-Object { $_.Name -match '^(LICENSE|NOTICE|COPYING)' } | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $licenses "$name-$v-$($_.Name).txt")
+        }
+    }
+    $demo = Join-Path $Output 'example'
+    $null = New-Item -ItemType Directory -Path $demo
+    $project = & $exe init --root $demo --json | ConvertFrom-Json
+    Confirm-BuildResult
+    $fixture = Get-Content -LiteralPath spec/review/initial-project.json -Encoding UTF8 -Raw
+    $fixture = $fixture.Replace('r_from_status',$project.revision).Replace('../examples/','spec/examples/')
+    $plan = $fixture | & $exe plan - --root $demo --json | ConvertFrom-Json
+    Confirm-BuildResult
+    & $exe apply $plan.data.plan --root $demo --json
+    Confirm-BuildResult
+    $check = & $exe check --root $demo --json | ConvertFrom-Json
+    Confirm-BuildResult
+    if ($check.data.records -ne 14 -or $check.data.links -ne 14) { throw 'Incomplete sample project' }
+    & $exe --version
+    Write-Output "Ready: $Output"
+} finally {
+    Pop-Location
+    $OutputEncoding = $previousEncoding
+    [Console]::OutputEncoding = $previousConsole
+}

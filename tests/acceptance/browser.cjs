@@ -21,6 +21,127 @@ async function checkLayout(page) {
   assert.ok(extra <= 0, 'Page width exceeds viewport by ' + extra + 'px')
 }
 
+function publish(changes) {
+  const plan = cli(['plan', '-'], {v: 1, base: cli(['status']).revision, changes})
+  cli(['apply', plan.data.plan])
+  return plan.data.assigned
+}
+
+async function diagram(page, name, labels) {
+  const image = page.getByRole('img', { name, exact: true })
+  await image.waitFor()
+  const text = await image.evaluate(async img => {
+    await img.decode()
+    if (!img.naturalWidth || !img.naturalHeight) throw Error('Image has no size')
+    // Verify labels in the actual displayed SVG, excluding hidden source text.
+    const comma = img.currentSrc.indexOf(',')
+    const raw = img.currentSrc.slice(comma + 1)
+    const src = img.currentSrc.slice(0, comma).includes(';base64')
+      ? new TextDecoder().decode(Uint8Array.from(atob(raw), ch => ch.charCodeAt(0)))
+      : decodeURIComponent(raw)
+    const svg = new DOMParser().parseFromString(src, 'image/svg+xml')
+    return Array.from(svg.querySelectorAll('text, span')).map(t => t.textContent).join('\n')
+  })
+  for (const label of labels) assert.ok(text.includes(label), name + ' missing ' + label)
+}
+
+async function architecture(page) {
+  const main = page.getByRole('main')
+  await page.getByRole('navigation', { name: 'Документация' }).getByText('Архитектура').click()
+  const context = page.getByRole('region', { name: 'Контекст' })
+  await context.getByText('Владелец дневника').waitFor()
+  await context.getByText('Личные заметки').click()
+  const containers = page.getByRole('region', { name: 'Контейнеры' })
+  await containers.getByText('Серверная часть').waitFor()
+  assert.equal(((await containers.textContent()).match(/HTTPS/g) || []).length, 1)
+  for (const width of [390, 320, 1400]) {
+    await page.setViewportSize({ width, height: 850 })
+    await checkLayout(page)
+  }
+  await containers.getByText('Веб-приложение').click()
+  const linked = id => main.locator('a[href="#' + id + '"]')
+  await linked(names['REQ-014']).waitFor()
+  await linked('ART-001').click()
+  await diagram(page, 'Сохранение положения карточки', ['Веб-приложение', 'Серверная часть'])
+  const downloaded = page.waitForEvent('download')
+  await main.getByRole('button', { name: 'Скачать оригинал' }).click()
+  const file = await downloaded
+  assert.equal(fs.readFileSync(await file.path(), 'utf8'), cli(['show', 'ART-001', '--asset']).data.content)
+  await linked('ARCH-004').click()
+  await main.getByRole('heading', { name: 'Серверная часть' }).waitFor()
+  await linked('ART-001').click()
+  await linked(names['REQ-014']).click()
+  await main.getByRole('heading', { name: 'Перемещение карточек прошедших дней' }).waitFor()
+  const search = page.getByRole('searchbox')
+  const query = 'рабочей области'
+  await search.fill(query)
+  await search.press('Enter')
+  await main.getByRole('link', { name: /^TERM-001 / }).first().waitFor()
+  const ids = await main.locator('a[href^="#"]').evaluateAll(links => links.map(l => l.hash.slice(1)))
+  const expected = cli(['find', query, '--limit', '5']).data.items.map(i => i.id)
+  assert.deepEqual(ids.slice(0, 5), expected)
+  await linked('TERM-001').first().click()
+  await main.getByRole('heading', { name: 'Упоминания' }).waitFor()
+  await linked('UC-001').first().click()
+  const term = linked('TERM-001').first()
+  await term.focus()
+  await term.press('Enter')
+  await main.getByRole('heading', { name: 'Упоминания' }).waitFor()
+}
+
+async function formats(page) {
+  const samples = [
+    ['sequence', 'sequence.puml', '@startuml\nAlice -> Bob: Ping\nBob --> Alice: Pong\n@enduml\n',
+      ['Alice', 'Bob', 'Ping', 'Pong']],
+    ['er', 'data.mmd', 'erDiagram\n    CLIENT ||--o{ BOOK : reads\n', ['CLIENT', 'BOOK']],
+    ['class', 'classes.puml', '@startuml\nclass Book\nclass Reader\nReader --> Book\n@enduml\n',
+      ['Book', 'Reader']],
+    ['openapi', 'api.yaml', 'openapi: 3.0.3\ninfo:\n  title: Notes API\n  version: 1.0.0\npaths:\n  /notes:\n    get:\n      summary: Read notes\n      responses:\n        "200":\n          description: List of notes\n',
+      /GET.*\/notes/],
+    ['asyncapi', 'async.json', JSON.stringify({asyncapi: '2.6.0', info: {title:'Events',version:'1.0.0'},
+      channels: {'notes/saved': {subscribe: {message:{name:'Saved',payload:{type:'string'}}}}}}),
+      /notes\/saved/],
+    ['other', 'unsupported.xyz', 'Not a diagram.', /Предпросмотр.*недоступен/],
+  ]
+  const assigned = publish(samples.map(([kind, file, body]) => {
+    fs.writeFileSync(file, body, { flag: 'wx' })
+    return { op: 'create', type: 'ART', set: {title: 'Example ' + file, kind, file}, attach: file }
+  }))
+  for (const {id, index} of assigned) {
+    const [, file, body, expected] = samples[index]
+    await page.goto(url.split('#')[0] + '#' + id)
+    await page.getByRole('heading', {name: 'Example ' + file}).waitFor()
+    if (Array.isArray(expected)) await diagram(page, 'Example ' + file, expected)
+    else await page.getByText(expected).first().waitFor()
+    const downloaded = page.waitForEvent('download')
+    await page.getByRole('button', {name: 'Скачать оригинал'}).click()
+    assert.equal(fs.readFileSync(await (await downloaded).path(), 'utf8'), body)
+    await page.setViewportSize({ width: 390, height: 850 })
+    await checkLayout(page)
+    await page.setViewportSize({ width: 1400, height: 850 })
+  }
+}
+
+async function history(page) {
+  const main = page.getByRole('main')
+  await page.getByRole('link', {name: 'О проекте'}).click()
+  await main.getByRole('heading', {name: 'Личные заметки'}).waitFor()
+  await main.getByRole('link', {name: 'История'}).click()
+  await main.getByRole('heading', {name: 'История · BRD'}).waitFor()
+  await main.getByRole('link', {name: 'Сравнить с предыдущей'}).first().click()
+  await main.getByRole('heading', {name: 'Изменения'}).waitFor()
+  assert.match(await main.innerText(), /КОНТРОЛЬНОЕ\s+ОБНОВЛЕНИЕ/)
+  await main.getByRole('link', { name: 'Открыть до изменения' }).click()
+  await main.getByRole('link', {name: 'Прошлая редакция'}).waitFor()
+  const old = page.url()
+  publish([{op: 'update', id: 'BRD', set: {body: '# НОВАЯ РЕДАКЦИЯ'}}])
+  await page.waitForTimeout(1600)
+  assert.equal(page.url(), old)
+  assert.ok(!(await main.innerText()).includes('НОВАЯ РЕДАКЦИЯ'))
+  await main.getByRole('link', {name: 'Прошлая редакция'}).click()
+  await main.getByRole('heading', {name: 'НОВАЯ РЕДАКЦИЯ'}).waitFor()
+}
+
 async function run() {
   const browser = await chromium.launch({
     executablePath: process.env.DOCS_CHROME || undefined,
@@ -65,6 +186,11 @@ async function run() {
       await page.getByText(marker, { exact: false }).first().waitFor()
       assert.equal(await page.evaluate(() => window.acceptancePage), 42, 'Page reloaded')
       assert.equal(page.url(), previous)
+    }
+    if (stage >= 4) {
+      await architecture(page)
+      await formats(page)
+      await history(page)
     }
     assert.deepEqual(errors, [])
   } finally {

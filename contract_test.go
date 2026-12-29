@@ -1,0 +1,110 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func checkCall(t *testing.T, root string, code int, cmd string, args ...string) M {
+	t.Helper()
+	r := &request{cmd: cmd}
+	out, rc := r.execute(append([]string{"--root", root}, args...))
+	var normalized M
+	must(json.Unmarshal(asJSON(out), &normalized))
+	if code != rc {
+		t.Fatalf("%s %q: got %d, expected %d: %s", cmd, args, rc, code, asJSON(out))
+	}
+	if err := validate("response", normalized); err != nil {
+		t.Fatalf("%s: %v\n%s", cmd, err, asJSON(out))
+	}
+	if cmd == "show" && rc == 0 {
+		for _, v := range arr(obj(normalized["data"])["items"]) {
+			if err := validate("record", obj(v)["record"]); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return normalized
+}
+func TestContract(t *testing.T) {
+	root := t.TempDir()
+	for _, kind := range strings.Fields("record change response BRD BR REQ UC BRL TERM SRC ART ARCH GUIDE QST") {
+		checkCall(t, root, 0, "schema", kind)
+		_ = validate(kind, M{})
+	}
+	checkCall(t, root, 3, "status")
+	checkCall(t, root, 0, "init", "--dry-run")
+	rev := str(checkCall(t, root, 0, "init")["revision"])
+	checkCall(t, root, 0, "status")
+	checkCall(t, root, 0, "show", "BRD")
+	b, e := os.ReadFile("spec/review/initial-project.json")
+	must(e)
+	folder, e := filepath.Abs("spec/examples")
+	must(e)
+	tmp := filepath.Join(t.TempDir(), "data.json")
+	input := strings.ReplaceAll(strings.ReplaceAll(string(b), "r_from_status", rev), "../examples/", filepath.ToSlash(folder)+"/")
+	must(os.WriteFile(tmp, []byte(input), 0600))
+	preview := obj(checkCall(t, root, 0, "plan", tmp)["data"])
+	p := str(preview["plan"])
+	checkCall(t, root, 0, "plan", "--show", p)
+	checkCall(t, root, 0, "show", "ART-001", "--plan", p, "--asset")
+	checkCall(t, root, 4, "show", "REQ-001")
+	checkCall(t, root, 0, "apply", p)
+	checkCall(t, root, 0, "apply", p)
+	checkCall(t, root, 6, "plan", tmp)
+	checkCall(t, root, 0, "check")
+	checkCall(t, root, 0, "history")
+	checkCall(t, root, 0, "diff", rev, "current")
+	checkCall(t, root, 0, "show", "BRD", "REQ-001", "QST-001", "UC-001", "BRL-001", "TERM-001", "SRC-001", "ARCH-001", "ART-001", "GUIDE-001")
+	checkCall(t, root, 0, "trace", "TERM-001", "--mentions")
+	checkCall(t, root, 0, "trace", "REQ-001", "--depth", "2")
+	checkCall(t, root, 0, "find", "холст", "--limit", "1")
+	checkCall(t, root, 2, "trace", "REQ-001", "--mentions")
+}
+func TestSourceEncoding(t *testing.T) {
+	root := t.TempDir()
+	rev := str(checkCall(t, root, 0, "init")["revision"])
+	delta := filepath.Join(root, "delta.yaml")
+	plan := func(body string, code int) M {
+		must(os.WriteFile(delta, []byte(strings.ReplaceAll(body, "REV", rev)), 0600))
+		return checkCall(t, root, code, "plan", delta)
+	}
+	v := plan(`{"v":1,"base":"REV","changes":[{"op":"create","type":"BRL","set":{"title":"\ud83d\ude0a","rule":"one"}}]}`, 0)
+	if !strings.Contains(string(asJSON(v)), "😊") {
+		t.Fatal(v)
+	}
+	v = plan("v: 1\nbase: REV\nchanges:\n - op: create\n   type: BRL\n   set:\n     title: 2026-12-31\n     rule: check\n", 0)
+	if strings.Contains(string(asJSON(v)), "T00:00:00") {
+		t.Fatal(v)
+	}
+	plan(`{"v":1,"base":"REV","changes":[{"op":"create","type":"BRL","set":{"title":"a","title":"b","rule":"test"}}]}`, 2)
+}
+func TestConcurrentPublish(t *testing.T) {
+	root := t.TempDir()
+	rev := str(checkCall(t, root, 0, "init")["revision"])
+	ids := []string{}
+	for _, name := range []string{"one", "two"} {
+		p := filepath.Join(root, name+".json")
+		must(os.WriteFile(p, asJSON(M{"v": 1, "base": rev, "changes": []M{{"op": "update", "id": "BRD", "set": M{"body": "# " + name}}}}), 0600))
+		ids = append(ids, str(obj(checkCall(t, root, 0, "plan", p)["data"])["plan"]))
+	}
+	done := make(chan int, 2)
+	for _, id := range ids {
+		go func() { r := &request{cmd: "apply"}; _, code := r.execute([]string{"--root", root, id}); done <- code }()
+	}
+	select {
+	case a := <-done:
+		results := []int{a, <-done}
+		slices.Sort(results)
+		if !slices.Equal(results, []int{0, 6}) {
+			t.Fatal(results)
+		}
+	case <-time.After(12 * time.Second):
+		t.Fatal("publication timed out")
+	}
+}
