@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
+from urllib.request import urlopen
 import unittest
 
 from harness import Harness, EXE
@@ -15,6 +17,28 @@ T = 2_000_000_000
 
 @unittest.skipUnless(FAULT.is_file(), "Build fault.exe with -tags faulttest")
 class Recovery(Harness):
+    def test_review_lifecycle(self):
+        self.cli("init")
+        plan = self.prepare(REQ)["data"]["plan"]
+        stale = self.prepare(REQ)["data"]["plan"]
+
+        def start():
+            proc = subprocess.run([FAULT, "view", "--plan", plan, "--background", "--no-open", "--json"],
+                                  cwd=self.root, env=dict(os.environ, MNEA_IDLE_SECONDS="2"),
+                                  timeout=20, capture_output=True)
+            return self.decoded("view", proc.stdout, True)["data"]["url"]
+
+        url = start()
+        self.assertEqual(start(), url)
+        with urlopen(url, timeout=2) as result:
+            self.assertEqual(result.status, 200)
+        self.cli("apply", plan)
+        self.cli("view", "--plan", plan, "--background", "--no-open", rc=4, issue="PLAN_NOT_FOUND")
+        self.cli("view", "--plan", stale, "--background", "--no-open", rc=6, issue="STALE_BASE")
+        time.sleep(2.6)
+        with self.assertRaises(OSError):
+            urlopen(url, timeout=2)
+
     def fault(self, command, *args, point=None, now=None, cwd=None, stdin=None, rc=0, issue=None):
         env = os.environ.copy()
         if point:

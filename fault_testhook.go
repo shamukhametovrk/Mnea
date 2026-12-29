@@ -9,6 +9,9 @@ import (
 )
 
 func init() {
+	if t, e := strconv.Atoi(os.Getenv("MNEA_IDLE_SECONDS")); e == nil && t > 0 {
+		reviewIdle = time.Duration(t) * time.Second
+	}
 	if t, e := strconv.ParseInt(os.Getenv("MNEA_NOW"), 10, 64); e == nil {
 		clock = func() time.Time { return time.Unix(t, 0) }
 	}

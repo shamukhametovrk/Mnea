@@ -88,7 +88,7 @@ var commands = map[string]command{
 	"init":    {"[--update-instructions] [--dry-run]", "init --dry-run", "Подготовить текущую папку. --update-instructions обновляет целый блок существующего проекта. --dry-run только показывает будущие действия.", "dry-run update-instructions", 0, 0},
 	"status":  {"", "status --json", "Корень, состояние инструкций, текущая редакция, число открытых вопросов и следующий BR.", "", 0, 0},
 	"schema":  {"NAME", "schema REQ", "Имена: change, record, response, BRD, BR, BRL, UC, REQ, TERM, ARCH, ART, SRC, QST, GUIDE.", "", 1, 1},
-	"view":    {"[REF | --plan PLAN] [--port N] [--no-open]", "view BRD --no-open", "Открыть документ или предложение в браузере. Порт выбирается автоматически. Для остановки нажмите Ctrl+C.", "port no-open plan", 0, 1},
+	"view":    {"[REF | --plan PLAN] [--port N] [--no-open] [--background]", "view BRD --no-open", "Открыть документ или предложение в браузере. --background запускает фоновый просмотр одного плана без открытия окна.", "port no-open plan background", 0, 1},
 	"find":    {"[QUERY] [--type TYPE] [--kind KIND] [--state STATE] [--limit N] [--cursor TOKEN] [--at REV]", "find карточки --type REQ", "Поиск. Без запроса выводит список. --type можно повторять. Лимит по умолчанию 20 (1–100).", "type kind state limit cursor at", 0, 1},
 	"show":    {"REF... [--at REV | --plan PLAN] [--asset | --context]", "show REQ-001 --context", "Чтение в указанном порядке. --context добавляет прямые связи в обе стороны. --asset читает один оригинал.", "asset context at plan", 1, 1000000},
 	"trace":   {"REF [--direction in|out|both] [--depth N] [--mentions] [--at REV]", "trace TERM-001 --mentions", "Связи в обе стороны, по умолчанию один переход (1–5). Для TERM можно запросить упоминания.", "direction depth mentions at", 1, 1},
@@ -129,7 +129,7 @@ func (r *request) parse(tokens []string) {
 			usage("Неизвестный или повторный параметр " + t)
 		}
 		val := "true"
-		if !slices.Contains([]string{"json", "no-open", "dry-run", "update-instructions", "asset", "context", "mentions"}, k) {
+		if !slices.Contains([]string{"json", "no-open", "background", "dry-run", "update-instructions", "asset", "context", "mentions"}, k) {
 			i++
 			if i >= len(tokens) || tokens[i] == "" || strings.HasPrefix(tokens[i], "--") {
 				usage("Ожидается значение " + t)
@@ -143,6 +143,9 @@ func (r *request) parse(tokens []string) {
 	}
 	if r.has("at") && r.has("plan") || r.has("asset") && (len(r.args) != 1 || r.has("context")) || r.has("mentions") && (r.has("depth") || r.has("direction")) {
 		usage("Несовместимые параметры")
+	}
+	if r.has("background") && (!r.has("plan") || r.has("port")) {
+		usage("--background требует --plan и автоматический выбор порта.")
 	}
 	if r.cmd == "view" && r.has("plan") && len(r.args) > 0 {
 		usage("Укажите документ или план.")
@@ -206,6 +209,23 @@ func (r *request) run() M {
 			data["proposal"] = r.proposalState(r.boundPlan)
 		}
 	case "view":
+		if r.has("background") {
+			plan := r.flag("plan")
+			switch r.proposalState(plan)["state"] {
+			case "pending":
+				// Do not hold a read lock during process startup or HTTP probes.
+				must(tx.Commit())
+				return r.launchReview(plan)
+			case "expired":
+				fail(6, "PLAN_EXPIRED", "Срок плана истёк.")
+			case "stale":
+				stale()
+			case "published":
+				fail(4, "PLAN_NOT_FOUND", "Предложение уже опубликовано.")
+			default:
+				fail(4, "PLAN_NOT_FOUND", "Предложение не найдено.")
+			}
+		}
 		data = r.view()
 	case "show":
 		if r.has("plan") {

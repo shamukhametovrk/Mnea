@@ -39,10 +39,17 @@ func (r *request) view() M {
 	origin := "http://" + host
 	address := origin + "/#" + ref
 	session := ""
+	var idle *time.Timer
+	var cleanup func()
 	if plan != "" {
 		// A stale tab must never show another plan if a port is reused.
 		session = token("review")
-		address = origin + "/?review=" + session + "#proposal"
+		if os.Getenv("MNEA_REVIEW_CHILD") == "1" {
+			session = reviewSession(r.root, plan)
+			cleanup = r.trackReview(l.Addr().(*net.TCPAddr).Port)
+			idle = time.AfterFunc(reviewIdle, func() { _ = l.Close() })
+		}
+		address = reviewURL(host, session)
 	}
 	dir, e := fs.Sub(site, "web/dist")
 	must(e)
@@ -61,6 +68,9 @@ func (r *request) view() M {
 		}
 		cmd, api := strings.CutPrefix(req.URL.Path, "/api/")
 		if !api {
+			if idle != nil && req.Method == "HEAD" && req.URL.Path == "/" {
+				w.Header().Set("X-Mnea-Binding", reviewBinding(r.root, plan))
+			}
 			static.ServeHTTP(w, req)
 			return
 		}
@@ -70,6 +80,9 @@ func (r *request) view() M {
 			w.WriteHeader(http.StatusGone)
 			w.Write(asJSON(M{"ok": false, "issues": []M{issue("REVIEW_CLOSED", "Откройте новую ссылку из чата.")}}))
 			return
+		}
+		if idle != nil {
+			idle.Reset(reviewIdle)
 		}
 		switch cmd {
 		case "status", "show", "find", "trace", "check", "diff", "history":
@@ -115,6 +128,10 @@ func (r *request) view() M {
 		out["command"] = cmd
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
+		if cmd == "proposal" && rc == 0 && req.Method == "HEAD" {
+			w.Header().Set("X-Mnea-Base", call.rev)
+			return
+		}
 		if cmd == "status" && rc == 0 {
 			key := call.rev
 			if plan != "" {
@@ -149,7 +166,10 @@ func (r *request) view() M {
 		}
 	}
 	r.serve = func() {
-		if err := server.Serve(l); err != nil {
+		if cleanup != nil {
+			defer cleanup()
+		}
+		if err := server.Serve(l); err != nil && idle == nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
 	}
