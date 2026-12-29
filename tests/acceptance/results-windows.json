@@ -1,0 +1,416 @@
+{
+  "version": "docs 1.0.0-rc.1 · CLI v1",
+  "machine": [
+    "Windows-10-10.0.19045-SP0",
+    "Intel64 Family 6 Model 158 Stepping 10, GenuineIntel"
+  ],
+  "queries": [
+    {
+      "dataset": "search_queries",
+      "phrase": "перекрытые карточки",
+      "expected": [
+        "UC-001",
+        "GUIDE-001"
+      ],
+      "top5": [
+        "GUIDE-001",
+        "UC-001",
+        "ART-001",
+        "QST-001",
+        "REQ-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "как увидеть запись под другой за вчера",
+      "expected": [
+        "UC-001",
+        "GUIDE-001"
+      ],
+      "top5": [
+        "GUIDE-001",
+        "UC-001",
+        "SRC-001",
+        "ARCH-001",
+        "BRD"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "рабочая область",
+      "expected": [
+        "TERM-001"
+      ],
+      "top5": [
+        "TERM-001",
+        "REQ-002",
+        "ARCH-001",
+        "ARCH-002",
+        "ARCH-003"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "спрятанная заметка",
+      "expected": [
+        "UC-001",
+        "GUIDE-001"
+      ],
+      "top5": [
+        "ARCH-001",
+        "BRD",
+        "GUIDE-001",
+        "SRC-001",
+        "REQ-001"
+      ],
+      "rank": 3
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "как достать нижний листок из стопки",
+      "expected": [
+        "UC-001",
+        "GUIDE-001"
+      ],
+      "top5": [
+        "GUIDE-001",
+        "REQ-001",
+        "UC-001",
+        "SRC-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "где описан обмен координатами с сервером",
+      "expected": [
+        "ARCH-003",
+        "ART-001"
+      ],
+      "top5": [
+        "ART-001",
+        "ARCH-003",
+        "ARCH-004",
+        "BRL-001",
+        "GUIDE-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "удвоится ли содержимое при входе с двух устройств",
+      "expected": [
+        "QST-001"
+      ],
+      "top5": [
+        "QST-001",
+        "REQ-001",
+        "REQ-002",
+        "UC-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "когда создаётся новый день в полночь",
+      "expected": [
+        "REQ-002"
+      ],
+      "top5": [
+        "QST-001",
+        "REQ-002",
+        "GUIDE-001",
+        "REQ-001",
+        "UC-001"
+      ],
+      "rank": 2
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "можно ли передвинуть старую запись",
+      "expected": [
+        "BRL-001",
+        "REQ-001"
+      ],
+      "top5": [
+        "GUIDE-001",
+        "REQ-001",
+        "BRL-001",
+        "UC-001",
+        "SRC-001"
+      ],
+      "rank": 2
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "какие технологии у веб-приложения",
+      "expected": [
+        "ARCH-003"
+      ],
+      "top5": [
+        "ARCH-003",
+        "ART-001",
+        "QST-001",
+        "REQ-002"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "что будет с текстом после перетаскивания",
+      "expected": [
+        "REQ-001",
+        "UC-001"
+      ],
+      "top5": [
+        "REQ-001",
+        "ART-001",
+        "BRL-001",
+        "ARCH-002",
+        "ARCH-003"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "по какому часовому поясу работаем",
+      "expected": [
+        "REQ-002"
+      ],
+      "top5": [
+        "REQ-002"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "должно ли мобильное приложение оставаться на экране",
+      "expected": [
+        "REQ-002"
+      ],
+      "top5": [
+        "REQ-002",
+        "QST-001",
+        "ARCH-003",
+        "REQ-001",
+        "ART-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "в каком регламенте разрешена перестановка",
+      "expected": [
+        "SRC-001"
+      ],
+      "top5": [
+        "SRC-001",
+        "REQ-001",
+        "ARCH-003",
+        "BRL-001",
+        "ARCH-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "куда передаются новые координаты карточки",
+      "expected": [
+        "ART-001",
+        "ARCH-003"
+      ],
+      "top5": [
+        "ART-001",
+        "ARCH-003",
+        "QST-001",
+        "GUIDE-001",
+        "UC-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "search_queries",
+      "phrase": "два экрана в полночь",
+      "expected": [
+        "QST-001"
+      ],
+      "top5": [
+        "QST-001",
+        "REQ-002",
+        "REQ-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "blind_queries",
+      "phrase": "На какой день приходится холст?",
+      "expected": [
+        "TERM-001",
+        "REQ-002"
+      ],
+      "top5": [
+        "GUIDE-001",
+        "REQ-002",
+        "TERM-001",
+        "REQ-001",
+        "UC-001"
+      ],
+      "rank": 2
+    },
+    {
+      "dataset": "blind_queries",
+      "phrase": "Верхняя перекрыла нижнюю, как это прочесть?",
+      "expected": [
+        "UC-001",
+        "GUIDE-001"
+      ],
+      "top5": [
+        "GUIDE-001",
+        "UC-001",
+        "SRC-001",
+        "REQ-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "blind_queries",
+      "phrase": "В чём написан клиент на React?",
+      "expected": [
+        "ARCH-003"
+      ],
+      "top5": [
+        "ARCH-003"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "blind_queries",
+      "phrase": "Можно ли сдвинуть карточку в прошлом?",
+      "expected": [
+        "BRL-001",
+        "REQ-001"
+      ],
+      "top5": [
+        "GUIDE-001",
+        "UC-001",
+        "REQ-001",
+        "ARCH-002",
+        "ART-001"
+      ],
+      "rank": 3
+    },
+    {
+      "dataset": "blind_queries",
+      "phrase": "Во сколько переносится дневник на завтра?",
+      "expected": [
+        "REQ-002"
+      ],
+      "top5": [
+        "ARCH-002",
+        "QST-001",
+        "SRC-001",
+        "ARCH-001",
+        "REQ-002"
+      ],
+      "rank": 5
+    },
+    {
+      "dataset": "blind_queries",
+      "phrase": "Сколько копий будет при открытых одновременно браузере и телефоне?",
+      "expected": [
+        "QST-001"
+      ],
+      "top5": [
+        "QST-001",
+        "REQ-002",
+        "REQ-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "blind_queries",
+      "phrase": "Где написано, что разрешено менять расположение?",
+      "expected": [
+        "BRL-001",
+        "SRC-001"
+      ],
+      "top5": [
+        "BRL-001",
+        "ARCH-003",
+        "REQ-001",
+        "ART-001",
+        "GUIDE-001"
+      ],
+      "rank": 1
+    },
+    {
+      "dataset": "blind_queries",
+      "phrase": "По какому протоколу отправляют координаты?",
+      "expected": [
+        "ARCH-003",
+        "ART-001"
+      ],
+      "top5": [
+        "ARCH-003",
+        "ART-001",
+        "ARCH-004",
+        "BRL-001",
+        "GUIDE-001"
+      ],
+      "rank": 1
+    }
+  ],
+  "timings_ms": [
+    {
+      "records": 14,
+      "added": 0,
+      "status_before": 39.1,
+      "plan": null,
+      "apply": null,
+      "find": [
+        45.4,
+        43.0,
+        43.4,
+        40.2,
+        41.4
+      ],
+      "find_median": 43.0,
+      "database_bytes": 217088
+    },
+    {
+      "records": 114,
+      "added": 100,
+      "status_before": 33.2,
+      "plan": 93.2,
+      "apply": 150.6,
+      "find": [
+        49.8,
+        69.8,
+        58.9,
+        55.9,
+        56.2
+      ],
+      "find_median": 56.2,
+      "database_bytes": 385024
+    },
+    {
+      "records": 614,
+      "added": 500,
+      "status_before": 30.0,
+      "plan": 195.5,
+      "apply": 402.4,
+      "find": [
+        134.9,
+        134.7,
+        158.3,
+        150.7,
+        137.8
+      ],
+      "find_median": 137.8,
+      "database_bytes": 1294336
+    }
+  ]
+}
