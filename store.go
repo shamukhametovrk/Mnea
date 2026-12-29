@@ -57,7 +57,12 @@ func (d *doc) info() M {
 	}
 	return M{"file": d.fields["file"], "bytes": len(d.asset), "sha256": digest(d.asset)}
 }
-func (r *request) snapshot() snapshot { return r.at(r.seq) }
+func (r *request) snapshot() snapshot {
+	if r.draft != nil {
+		return r.draft
+	}
+	return r.at(r.seq)
+}
 func (r *request) at(seq int) snapshot {
 	rows, e := r.tx.Query(`SELECT v.id,b.content,a.content,b.hash,coalesce(a.hash,'') FROM versions v JOIN blobs b ON v.doc_hash=b.hash LEFT JOIN blobs a ON v.asset_hash=a.hash WHERE v.since<=? AND (v.until IS NULL OR v.until>?)`, seq, seq)
 	must(e)

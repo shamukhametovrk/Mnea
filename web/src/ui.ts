@@ -14,7 +14,7 @@ export const icons = {
 export type Icon=keyof typeof icons
 export const sections:Partial<Record<Icon,string>>={
   BRD:'О проекте', BRL:'Бизнес-правила', UC:'Сценарии', REQ:'Требования', ARCH:'Архитектура', ART:'Артефакты',
-  TERM:'Глоссарий', SRC:'Источники', GUIDE:'Инструкции', QST:'Вопросы', history:'История',
+  TERM:'Глоссарий', SRC:'Источники', GUIDE:'Инструкции', QST:'Вопросы', history:'Изменения',
 }
 export const kinds:Record<string,string>={
   functional:'Функциональное', data:'Данные', interface:'Интерфейс', quality:'Качество', constraint:'Ограничение',
@@ -54,7 +54,8 @@ export class Route {
   get(key:string) {return this.params.get(key)||undefined}
   link(path:string,flags:Flags={}) {
     const params=new URLSearchParams()
-    for(const [k,v] of Object.entries({at:this.get('at'),...flags})) if(v) params.set(k,v)
+    const preview=!['history','diff','proposal'].includes(path)&&!flags.at?this.get('preview'):undefined
+    for(const [k,v] of Object.entries({at:this.get('at'),preview,...flags})) if(v) params.set(k,v)
     return '#'+path+(params.size?'?'+params.toString():'')
   }
   change(flags:Flags={}) {return this.link(this.path,{...Object.fromEntries(this.params),...flags})}

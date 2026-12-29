@@ -1,7 +1,7 @@
 """Read-only HTTP contract exercised against a fresh temporary copy of the training project."""
 import json
 from urllib.error import HTTPError
-from urllib.parse import urlencode, urljoin
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import Request
 
 from harness import HTTP
@@ -21,6 +21,40 @@ def request(url, command, *args, headers=None, method="GET", **params):
 
 
 class Web(Notes):
+    def test_bound_proposal_and_receipt(self):
+        plan = self.example("answer")["data"]["plan"]
+        other = self.example("answer")["data"]["plan"]
+        self.cli("view", "BRD", "--plan", plan, "--no-open", rc=2)
+        with self.view("--plan", plan) as ready, self.view("--plan", other) as second, self.view() as normal:
+            url = ready["data"]["url"]
+            self.assertNotIn(plan, url)
+            def session(link):
+                return {"X-Mnea-Review": parse_qs(urlsplit(link).query)["review"][0]}
+            header = session(url)
+            self.assertEqual(request(url, "proposal")[0], 410)
+            self.assertEqual(request(url, "proposal", headers=session(second["data"]["url"]))[0], 410)
+            self.assertEqual(request(normal["data"]["url"], "proposal")[0], 404)
+            self.assertEqual(request(url, "proposal", plan=other, headers=header)[0], 400)
+            self.assertEqual(request(url, "apply", plan, headers=header)[0], 404)
+            self.assertEqual(request(url, "show", "QST-001", preview="true", at=self.base, headers=header)[0], 400)
+            data = request(url, "proposal", headers=header)[2]
+            self.assertNotIn(plan.encode(), data)
+            self.assertTrue(json.loads(data)["data"]["changes"])
+            for flags, expected in [({}, "open"), ({"preview":"true"}, "resolved")]:
+                result = request(url, "show", "QST-001", headers=header, **flags)
+                self.assertEqual(json.loads(result[2])["data"]["items"][0]["state"], expected)
+            saved = self.cli("apply",plan)["revision"]
+            self.publish({"op":"update","id":"BRD","set":{"body":"# Later"}})
+            for link, expected in [(url,"published"), (second["data"]["url"],"stale")]:
+                status = json.loads(request(link, "status", headers=session(link))[2])["data"]["proposal"]
+                self.assertEqual(status["state"],expected)
+                if expected=="published":
+                    self.assertEqual(status["revision"],saved)
+                self.assertNotEqual(request(link, "proposal", headers=session(link))[0], 404)
+                self.assertFalse(json.loads(request(link, "proposal", headers=session(link))[2])["ok"])
+        with self.view("--plan", other, "--port", str(urlsplit(url).port)) as rebound:
+            self.assertEqual(request(rebound["data"]["url"], "status", headers=header)[0],410)
+
     def test_sealed_revision(self):
         with self.view("ARCH-003") as ready:
             self.assertEqual(ready["data"]["ref"], "ARCH-003")

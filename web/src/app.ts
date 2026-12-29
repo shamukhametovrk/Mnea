@@ -9,7 +9,7 @@ import {query,ServerError,type Status} from './api'
 import {Snapshot,type Hit,type Items,type Term} from './model'
 import {html,icon,validId,idGroup,Route,sections,tabs,row,empty,type Markup,type Icon} from './ui'
 import {documentPage,related,addTermLinks} from './docs'
-import {timeline,differences} from './history'
+import {timeline,differences,proposed} from './history'
 import {hitLink,highlight} from './passage'
 
 interface Screen {body:Markup; source?:string; terms?:Term[]; file?:{asset:Asset;name:string}}
@@ -30,13 +30,14 @@ const menu=side.querySelector('button')!
 const nav=side.querySelector('nav')!
 
 function selected(r:Route){
-  if(r.path==='diff')return 'history'
+  if(r.path==='diff'||r.path==='proposal')return 'history'
   if(r.path==='BR'||idGroup(r.path)==='BR')return 'BRD'
   return idGroup(r.path)
 }
 function navigation(r:Route,current:Status){
-  nav.innerHTML=html`${Object.entries(sections).map(([id,label])=>html`<a href="${id==='history'?r.link('history',{at:undefined}):r.section(id)}" aria-current="${id===selected(r)?'page':'false'}">
-    ${icon(id as Icon)}${label}${id==='QST'&&!r.get('at')&&current.open_questions>0&&html`<span>${current.open_questions}</span>`}</a>`)}`.value
+  const changes=r.link(current.proposal?'proposal':'history',{at:undefined})
+  nav.innerHTML=html`${Object.entries(sections).map(([id,label])=>html`<a href="${id==='history'?changes:r.section(id)}" aria-current="${id===selected(r)?'page':'false'}">
+    ${icon(id as Icon)}${label}${id==='QST'&&!r.get('at')&&!r.get('preview')&&current.open_questions>0&&html`<span>${current.open_questions}</span>`}</a>`)}`.value
   const logo=side.querySelector('a')!
   logo.href=r.link('BRD')
 }
@@ -48,10 +49,11 @@ function header(r:Route){
   const back=r.path==='diff'?r.link('history',{ref:r.get('ref')}):r.path==='history'&&r.get('ref')?r.link(r.get('ref')!):undefined
   return html`<div class="toolbar">
     <div class="crumbs">${back&&html`<a href="${back}">${icon('back')} ${r.path==='diff'?'История':'К документу'}</a>`}
+    ${(r.get('preview')||r.get('review'))&&html`<a class="pin" href="#proposal">${icon('back')}${r.get('preview')?'Предложенная версия':'К предложению'}</a>`}
     ${isDoc&&r.path!=='BRD'&&html`<a href="${r.section(group)}">${label}</a> ${icon('next')} ${r.path}`}
     ${r.path==='BRD'&&'Описание проекта'}
     ${at&&html`<a class="pin" href="${r.change({at:undefined,cursor:undefined,field:undefined,pos:undefined})}" title="Открыть текущую редакцию">Закреплённая редакция ${icon('close')}</a>`}</div>
-    ${isDoc&&html`<a class="history" href="${r.link('history',{ref:r.path,at:undefined})}">${icon('clock')} История</a>`}
+    ${isDoc&&!r.get('preview')&&html`<a class="history" href="${r.link('history',{ref:r.path,at:undefined})}">${icon('clock')} История</a>`}
   </div>`
 }
 async function results(page:Snapshot,r:Route){
@@ -72,10 +74,11 @@ async function results(page:Snapshot,r:Route){
     ${r.path==='QST'&&tabs([['open','Открытые'],['resolved','Решённые'],['withdrawn','Снятые'],['','Все']].map(([s,name])=>({name,url:r.change({state:s,cursor:undefined}),selected:s===(state||'')})))}
     ${!found.items.length&&empty(isSearch?'Совпадений нет. Попробуйте другие слова.':state==='open'?'Нет открытых вопросов.':'В этом разделе пока нет материалов.')}
     <div class="rows">${found.items.map(item=>row(hitLink(r,item,page.revision),item.title,item.id,isSearch?item.snippet:undefined))}</div>
-    ${more&&row(r.change({at:page.revision,cursor:more}),'Следующая страница')}`
+    ${more&&row(r.change({at:page.preview?undefined:page.revision,cursor:more}),'Следующая страница')}`
 }
 
-async function render(page:Snapshot,r:Route):Promise<Screen>{
+async function render(page:Snapshot,r:Route,status:Status):Promise<Screen>{
+  if(r.path==='proposal')return {body:await proposed(page,r,status.proposal)}
   if(r.path==='ARCH')return {body:await context(page,r)}
   if(r.path==='history')return {body:await timeline(page,r)}
   if(r.path==='diff')return {body:await differences(page,r)}
@@ -112,16 +115,26 @@ async function refresh(){
   const r=new Route()
   const key=location.href
   const pinned=r.get('at')
-  let repeat=!pinned
-  const busy=window.setTimeout(()=>{if(!shown||pending)main.setAttribute('aria-busy','true')},260)
+  let repeat=!pinned||r.path==='proposal'||!!r.get('preview')
+  const reviewing=selected(r)==='history'||!!r.get('preview')
+  const busy=window.setTimeout(()=>{
+    if(!shown||pending)main.setAttribute('aria-busy','true')
+    if(reviewing&&pending&&shown!==key&&!signal.aborted)main.innerHTML=html`<div class="page">${empty('Открываем изменения…')}</div>`.value
+  },260)
   try {
     const status=await query<Status>('status',[],{},signal,pending?undefined:etag)
     if(!status){
       notice.hidden=true
       return
     }
-    const snap=new Snapshot(pinned||status.revision,signal)
-    const screen=await render(snap,r)
+    if(signal.aborted||key!==location.href)return
+    const preview=r.get('preview')==='true'
+    if(preview && (pinned||status.data.proposal?.state!=='pending')){
+      location.replace('#proposal')
+      return
+    }
+    const snap=new Snapshot(pinned||status.revision,signal,preview)
+    const screen=await render(snap,r,status.data)
     if(key!==location.href||signal.aborted)return
     const article=document.createElement('div')
     article.className='page'
@@ -160,7 +173,21 @@ async function refresh(){
   } catch(error) {
     if(!signal.aborted) {
       repeat=true
-      notice.textContent=error instanceof ServerError?'Не удалось открыть материал. Проверьте адрес.':'Нет связи с проектом. Проверьте, запущен ли mnea view.'
+      if(error instanceof ServerError&&error.code==='REVIEW_CLOSED'){
+        main.innerHTML=html`<div class="page">${empty('Ссылка больше не действует. Запросите новую в чате.')}</div>`.value
+        main.setAttribute('aria-busy','false')
+        notice.hidden=true
+        repeat=false
+        return
+      }
+      notice.textContent=error instanceof ServerError?'Не удалось открыть материал. Проверьте адрес.':'Нет связи с проектом. Проверьте, открыт ли просмотр документации.'
+      if(reviewing){
+        etag=undefined
+        notice.hidden=true
+        main.innerHTML=html`<div class="page"><p role="alert">${notice.textContent}</p></div>`.value
+        main.setAttribute('aria-busy','false')
+        return
+      }
       notice.hidden=false
       if(!shown) {
         main.innerHTML=html`<div class="page">${row('#BRD','О проекте')}</div>`.value
@@ -200,8 +227,21 @@ side.querySelector('form')!.onsubmit=e=>{
   input.blur()
 }
 main.addEventListener('change',e=>{
+  if(e.target instanceof HTMLInputElement&&e.target.id==='requirements-only'){
+    const active=e.target.checked
+    main.querySelectorAll<HTMLElement>('[data-requirement]').forEach(el=>el.hidden=active&&el.dataset.requirement!=='true')
+    return
+  }
   if(e.target instanceof HTMLSelectElement&&e.target.id==='filter'){
     location.hash=new Route().change({type:e.target.value,cursor:undefined})
+  }
+})
+main.addEventListener('click',e=>{
+  const link=e.target instanceof Element?e.target.closest<HTMLButtonElement>('[data-change]'):null
+  if(link){
+    const heading=document.getElementById('difference-'+link.dataset.change)
+    heading?.focus({preventScroll:true})
+    heading?.scrollIntoView({block:'start'})
   }
 })
 menu.onclick=()=>toggleMenu(!side.classList.contains('open'))

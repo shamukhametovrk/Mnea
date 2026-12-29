@@ -19,10 +19,16 @@ var site embed.FS
 
 func (r *request) view() M {
 	ref := "BRD"
+	plan := r.flag("plan")
 	if len(r.args) > 0 {
 		ref = r.args[0]
 	}
-	if r.snapshot()[ref] == nil {
+	if plan != "" {
+		if r.proposalState(plan)["state"] == "unavailable" {
+			fail(4, "PLAN_NOT_FOUND", "Предложение не найдено.")
+		}
+		ref = "proposal"
+	} else if r.snapshot()[ref] == nil {
 		fail(4, "NOT_FOUND", "Запись не найдена.")
 	}
 	l, e := net.Listen("tcp4", "127.0.0.1:"+strconv.Itoa(r.number("port", 0, 1, 65535)))
@@ -32,6 +38,12 @@ func (r *request) view() M {
 	host := l.Addr().String()
 	origin := "http://" + host
 	address := origin + "/#" + ref
+	session := ""
+	if plan != "" {
+		// A stale tab must never show another plan if a port is reused.
+		session = token("review")
+		address = origin + "/?review=" + session + "#proposal"
+	}
 	dir, e := fs.Sub(site, "web/dist")
 	must(e)
 	static := http.FileServer(http.FS(dir))
@@ -52,16 +64,33 @@ func (r *request) view() M {
 			static.ServeHTTP(w, req)
 			return
 		}
+		if req.Header.Get("X-Mnea-Review") != session {
+			w.Header().Set("Content-Type", "application/json")
+			w.Header().Set("Cache-Control", "no-store")
+			w.WriteHeader(http.StatusGone)
+			w.Write(asJSON(M{"ok": false, "issues": []M{issue("REVIEW_CLOSED", "Откройте новую ссылку из чата.")}}))
+			return
+		}
 		switch cmd {
 		case "status", "show", "find", "trace", "check", "diff", "history":
+		case "proposal":
+			if plan == "" {
+				http.NotFound(w, req)
+				return
+			}
 		default:
 			http.NotFound(w, req)
 			return
 		}
 		args := []string{"--root", r.root}
 		q := req.URL.Query()
+		preview := q.Has("preview")
+		if preview && (plan == "" || (cmd != "show" && cmd != "trace" && cmd != "find") || q.Has("at") || len(q["preview"]) != 1 || q.Get("preview") != "true") {
+			http.Error(w, "Bad request", 400)
+			return
+		}
 		for k, v := range q {
-			if k == "arg" {
+			if k == "arg" || k == "preview" {
 				continue
 			}
 			if k == "plan" || k == "root" || k == "json" || k == "" || strings.HasPrefix(k, "-") {
@@ -77,12 +106,21 @@ func (r *request) view() M {
 		}
 		args = append(args, "--")
 		args = append(args, q["arg"]...)
-		call := &request{cmd: cmd}
+		call := &request{cmd: cmd, boundPlan: plan, preview: preview}
+		if cmd == "proposal" {
+			call.cmd = "status"
+			call.proposalPage = true
+		}
 		out, rc := call.execute(args)
+		out["command"] = cmd
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		if cmd == "status" && rc == 0 {
-			tag := strconv.Quote(call.rev)
+			key := call.rev
+			if plan != "" {
+				key += "." + digest(asJSON(obj(out["data"])["proposal"]))
+			}
+			tag := strconv.Quote(key)
 			w.Header().Set("ETag", tag)
 			if req.Header.Get("If-None-Match") == tag {
 				w.WriteHeader(304)
@@ -114,6 +152,9 @@ func (r *request) view() M {
 		if err := server.Serve(l); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 		}
+	}
+	if plan != "" {
+		return M{"url": address, "mode": "proposal"}
 	}
 	return M{"url": address, "ref": ref}
 }

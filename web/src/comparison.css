@@ -1,0 +1,18 @@
+.change-list{margin:24px 0;display:grid;gap:4px;grid-template-columns:minmax(0,1fr)}
+.change-list button{justify-content:space-between;text-align:left;gap:18px;padding:10px 12px;overflow-wrap:anywhere;background:var(--panel);border:0;border-radius:var(--radius-control)}
+.change-list button:hover:enabled{background:var(--control-hover)}
+.change-list small{flex-shrink:0}
+.only-req{display:flex;align-items:center;gap:10px;font-size:15px;cursor:pointer;min-height:42px;width:fit-content}
+.only-req input{width:16px;height:16px;margin:0}
+.difference h2{scroll-margin:90px}
+.difference h2:focus{outline:none;color:var(--accent)}
+.difference .compare p,.difference .compare ol,.difference .compare dl{margin:8px 0 0}
+.difference .compare dt{font-size:14px;font-weight:500;margin-top:8px}
+.difference .compare dd{margin:0}
+.compare .before .delta,.compare del{background:var(--accent-bg);color:var(--accent);text-decoration:line-through}
+.compare .after .delta,.compare ins{background:var(--success-bg);color:var(--success);text-decoration:underline}
+p.saved{color:var(--success)}
+@media(max-width:520px){
+  .change-list button{align-items:flex-start;flex-direction:column;gap:4px}
+  .difference .compare{gap:8px}
+}

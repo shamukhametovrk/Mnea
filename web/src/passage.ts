@@ -3,7 +3,7 @@ import type {Route} from './ui'
 
 export function hitLink(route:Route,hit:Hit,revision:string) {
   const p=hit.location
-  return p?route.link(hit.id,{at:revision,field:p.field,pos:[p.line,p.column,p.length].join('.')}):route.link(hit.id)
+  return p?route.link(hit.id,{at:route.get('preview')?undefined:revision,field:p.field,pos:[p.line,p.column,p.length].join('.')}):route.link(hit.id)
 }
 
 // The CLI counts Unicode code points. DOM text offsets are measured in UTF-16 units.
@@ -51,7 +51,7 @@ function markText(parent:HTMLElement,from:number,to:number) {
 
 export function highlight(content:HTMLElement,r:Route,body?:string,asset?:string) {
   const field=r.get('field'), pos=r.get('pos')
-  if(!r.get('at')||!field||!pos)return
+  if((!r.get('at')&&!r.get('preview'))||!field||!pos)return
   const source=field==='/body'?body:field==='/asset'?asset:undefined
   if(source===undefined){
     const el=Array.from(content.querySelectorAll<HTMLElement>('[data-field]')).find(el=>el.dataset.field===field)

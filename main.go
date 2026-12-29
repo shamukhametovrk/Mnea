@@ -15,15 +15,18 @@ const version = "1.0.0-rc.3"
 
 type M = map[string]any
 type request struct {
-	input          *input
-	templateHash   string
-	cmd, root, rev string
-	args           []string
-	flags          map[string][]string
-	issues         []M
-	tx             *sql.Tx
-	seq            int
-	serve          func()
+	boundPlan             string
+	proposalPage, preview bool
+	draft                 snapshot
+	input                 *input
+	templateHash          string
+	cmd, root, rev        string
+	args                  []string
+	flags                 map[string][]string
+	issues                []M
+	tx                    *sql.Tx
+	seq                   int
+	serve                 func()
 }
 type failure struct {
 	status int
@@ -85,7 +88,7 @@ var commands = map[string]command{
 	"init":    {"[--update-instructions] [--dry-run]", "init --dry-run", "Подготовить текущую папку. --update-instructions обновляет целый блок существующего проекта. --dry-run только показывает будущие действия.", "dry-run update-instructions", 0, 0},
 	"status":  {"", "status --json", "Корень, состояние инструкций, текущая редакция, число открытых вопросов и следующий BR.", "", 0, 0},
 	"schema":  {"NAME", "schema REQ", "Имена: change, record, response, BRD, BR, BRL, UC, REQ, TERM, ARCH, ART, SRC, QST, GUIDE.", "", 1, 1},
-	"view":    {"[REF] [--port N] [--no-open]", "view BRD --no-open", "Открыть BRD или запись в браузере. Порт выбирается автоматически. Для остановки нажмите Ctrl+C.", "port no-open", 0, 1},
+	"view":    {"[REF | --plan PLAN] [--port N] [--no-open]", "view BRD --no-open", "Открыть документ или предложение в браузере. Порт выбирается автоматически. Для остановки нажмите Ctrl+C.", "port no-open plan", 0, 1},
 	"find":    {"[QUERY] [--type TYPE] [--kind KIND] [--state STATE] [--limit N] [--cursor TOKEN] [--at REV]", "find карточки --type REQ", "Поиск. Без запроса выводит список. --type можно повторять. Лимит по умолчанию 20 (1–100).", "type kind state limit cursor at", 0, 1},
 	"show":    {"REF... [--at REV | --plan PLAN] [--asset | --context]", "show REQ-001 --context", "Чтение в указанном порядке. --context добавляет прямые связи в обе стороны. --asset читает один оригинал.", "asset context at plan", 1, 1000000},
 	"trace":   {"REF [--direction in|out|both] [--depth N] [--mentions] [--at REV]", "trace TERM-001 --mentions", "Связи в обе стороны, по умолчанию один переход (1–5). Для TERM можно запросить упоминания.", "direction depth mentions at", 1, 1},
@@ -141,6 +144,9 @@ func (r *request) parse(tokens []string) {
 	if r.has("at") && r.has("plan") || r.has("asset") && (len(r.args) != 1 || r.has("context")) || r.has("mentions") && (r.has("depth") || r.has("direction")) {
 		usage("Несовместимые параметры")
 	}
+	if r.cmd == "view" && r.has("plan") && len(r.args) > 0 {
+		usage("Укажите документ или план.")
+	}
 }
 func (r *request) execute(tokens []string) (out M, status int) {
 	out = M{"v": 1, "command": nullable(r.cmd), "ok": false, "data": nil}
@@ -185,10 +191,20 @@ func (r *request) run() M {
 	defer tx.Rollback()
 	r.verify(false)
 	r.selectRev(r.flag("at"))
+	if r.preview || r.proposalPage {
+		result := r.readProposal()
+		if r.proposalPage {
+			must(tx.Commit())
+			return result
+		}
+	}
 	var data M
 	switch r.cmd {
 	case "status":
 		data = r.status()
+		if r.boundPlan != "" {
+			data["proposal"] = r.proposalState(r.boundPlan)
+		}
 	case "view":
 		data = r.view()
 	case "show":

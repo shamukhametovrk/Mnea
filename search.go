@@ -237,6 +237,9 @@ func (r *request) filters() func(string, *doc) bool {
 	}
 }
 func (r *request) fts(query [][]string) map[string]bool {
+	if r.preview {
+		return nil
+	}
 	var seq, algo int
 	if r.tx.QueryRow("SELECT seq,algorithm FROM index_state").Scan(&seq, &algo) != nil || seq != r.seq || algo != 1 || seq == 1 {
 		return nil

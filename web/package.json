@@ -16,6 +16,7 @@
   "dependencies": {
     "@dagrejs/dagre": "^2.0.4",
     "@plantuml/core": "^1.2026.10",
+    "diff": "^8.0.4",
     "dompurify": "^3.5.2",
     "lucide": "^0.577.0",
     "marked": "^17.0.6",

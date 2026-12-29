@@ -319,9 +319,11 @@
       "type": "object",
       "properties": {
         "url": {"type": "string","pattern": "^http://127\\.0\\.0\\.1:[0-9]+/"},
-        "ref": {"$ref": "#/definitions/address"}
+        "ref": {"$ref": "#/definitions/address"},
+        "mode": {"const": "proposal"}
       },
-      "required": ["url","ref"],
+      "required": ["url"],
+      "oneOf": [{"required":["ref"]},{"required":["mode"]}],
       "additionalProperties": true
     },
     "find": {

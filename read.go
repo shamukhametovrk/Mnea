@@ -39,7 +39,7 @@ func (r *request) work() M {
 		var from, to string
 		must(r.tx.QueryRow("SELECT a.rev,b.rev FROM revisions a,revisions b WHERE a.seq=? AND b.seq=?", a, b).Scan(&from, &to))
 		r.rev = to
-		return M{"from": from, "to": to, "changes": diff(left, right, filter)}
+		return M{"from": from, "to": to, "changes": diff(left, right, filter), "titles": comparisonTitles(left, right)}
 	}
 	usage("Нет такой команды.")
 	return nil
@@ -123,11 +123,14 @@ func (r *request) page() M {
 	var projectID string
 	must(r.tx.QueryRow("SELECT project_id FROM project WHERE singleton=1").Scan(&projectID))
 	signature := digest(asJSON([]any{r.cmd, r.args, opts, projectID, 1}))
+	if r.preview {
+		signature = digest([]byte(signature + r.boundPlan))
+	}
 	offset := 0
 	if r.has("cursor") {
 		raw, err := base64.RawURLEncoding.DecodeString(r.flag("cursor"))
 		var c cursor
-		if err != nil || json.Unmarshal(raw, &c) != nil || signature != c.Query || c.Offset <= 0 {
+		if err != nil || json.Unmarshal(raw, &c) != nil || signature != c.Query || c.Offset <= 0 || r.preview && c.Rev != r.rev {
 			fail(6, "CURSOR_EXPIRED", "Повторите запрос с первой страницы.")
 		}
 		if r.tx.QueryRow("SELECT seq FROM revisions WHERE rev=?", c.Rev).Scan(&r.seq) != nil {

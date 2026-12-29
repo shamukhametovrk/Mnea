@@ -28,9 +28,9 @@ export interface Delta<T> {before?:T; after?:T}
 export interface Change {id:string;fields:(Delta<unknown>&{field:string})[];asset?:Delta<Metadata>}
 
 export class Snapshot {
-  constructor(readonly revision:string, readonly signal:AbortSignal){}
+  constructor(readonly revision:string, readonly signal:AbortSignal,readonly preview=false){}
   async read<T>(cmd:string, args:string[]=[], flags:Flags={}) {
-    const reply=await query<T>(cmd,args,{...flags,at:this.revision},this.signal)
+    const reply=await query<T>(cmd,args,{...flags,...(this.preview?{preview:'true'}:{at:this.revision})},this.signal)
     if(!reply || reply.revision!==this.revision) throw Error('Changed snapshot')
     return reply.data
   }

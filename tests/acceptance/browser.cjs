@@ -1,7 +1,8 @@
 // Driven by test_browser.py against mnea view and a disposable training project.
 const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
-const { execFileSync } = require('node:child_process')
+const { execFileSync, spawn } = require('node:child_process')
+const { createInterface } = require('node:readline')
 const fs = require('node:fs')
 
 const { url, exe, stage, names } = JSON.parse(fs.readFileSync(0, 'utf8'))
@@ -186,6 +187,45 @@ async function history(page) {
   await main.getByRole('heading', {name: 'НОВАЯ РЕДАКЦИЯ'}).waitFor()
 }
 
+async function review(browser) {
+  const plan = cli(['plan', '-'], {v:1,base:cli(['status']).revision,changes:[
+    {op:'create',type:'REQ',set:{kind:'functional',title:'Возврат позиции',statement:'Владелец отменяет перемещение.',
+      acceptance_criteria:[{given:'Макет открыт',when:'Нажата отмена',then:'Положение восстановлено'}]}},
+    {op:'update',id:'BRD',set:{body:'# НОВАЯ РЕДАКЦИЯ С ОТМЕНОЙ'}}
+  ]}).data.plan
+  const proc=spawn(exe,['view','--plan',plan,'--no-open','--json'],{windowsHide:true})
+  const page=await browser.newPage({viewport:{width:320,height:780}})
+  page.setDefaultTimeout(8500)
+  try {
+    const line=await new Promise((resolve,reject)=>{
+      createInterface({input:proc.stdout}).once('line',resolve)
+      proc.once('exit',()=>reject(Error('Proposal process stopped')))
+    })
+    const link=JSON.parse(line).data.url
+    assert.ok(!link.includes(plan))
+    await page.goto(link)
+    await page.locator('.difference').first().waitFor()
+    await checkLayout(page)
+    assert.equal(await page.locator('.difference:visible').count(),2)
+    await page.getByLabel('Только требования').check()
+    assert.equal(await page.locator('.difference:visible').count(),1)
+    assert.ok((await page.locator('.compare dt').allInnerTexts()).includes('Дано'))
+    await page.getByRole('link',{name:'Открыть после изменения'}).click()
+    await page.getByRole('heading',{name:'Возврат позиции'}).waitFor()
+    await page.getByText('Предложенная версия').click()
+    await page.locator('.difference').first().waitFor()
+    cli(['apply',plan])
+    publish([{op:'update',id:'BRD',set:{body:'# ЕЩЁ ПОЗЖЕ'}}])
+    await page.getByText('Изменения сохранены').waitFor()
+    const body=await page.locator('main').innerText()
+    assert.ok(body.includes('С ОТМЕНОЙ')&&!body.includes('ЕЩЁ ПОЗЖЕ'))
+    await checkLayout(page)
+  } finally {
+    proc.kill()
+    await page.close()
+  }
+}
+
 async function run() {
   const browser = await chromium.launch({
     executablePath: process.env.MNEA_CHROME || undefined,
@@ -237,6 +277,7 @@ async function run() {
       await history(page)
       await page.goto(url)
       await searchLocations(page)
+      await review(browser)
     }
     assert.deepEqual(errors, [])
   } finally {
