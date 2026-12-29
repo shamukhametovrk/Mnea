@@ -1,0 +1,15 @@
+v: 1
+base: r_notes_17
+changes:
+  - op: delete
+    id: REQ-014
+  - op: update
+    id: ARCH-003
+    unset: [related_to]
+  - op: update
+    id: ARCH-004
+    unset: [related_to]
+  - op: update
+    id: ART-001
+    set:
+      related_to: [ARCH-003, ARCH-004]

@@ -1,0 +1,9 @@
+id: ARCH-002
+kind: person
+title: Владелец дневника
+description: Ведёт личные записи и просматривает прошлые дни.
+interactions:
+  - target: ARCH-001
+    label: Ведёт дневник
+  - target: ARCH-003
+    label: Перемещает карточки на холсте

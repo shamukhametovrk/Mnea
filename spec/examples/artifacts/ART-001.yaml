@@ -1,0 +1,8 @@
+id: ART-001
+title: Сохранение положения карточки
+kind: sequence
+file: save-card.mmd
+related_to:
+  - ARCH-003
+  - ARCH-004
+  - REQ-014

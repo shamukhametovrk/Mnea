@@ -1,0 +1,428 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Ответ команд CLI v1",
+  "description": "Все ответы с --json. Успешные записи show дополнительно проверяют по record.schema.json.",
+  "type": "object",
+  "properties": {
+    "v": {"const": 1},
+    "command": {"oneOf": [{"type": "string","pattern": "\\S"},{"type": "null"}]},
+    "ok": {"type": "boolean"},
+    "revision": {"oneOf": [{"$ref": "#/definitions/revision"},{"type": "null"}]},
+    "data": {"oneOf": [{"type": "object"},{"type": "null"}]},
+    "issues": {"type": "array","items": {"$ref": "#/definitions/issue"}}
+  },
+  "required": ["v","command","ok","revision","data","issues"],
+  "additionalProperties": true,
+  "oneOf": [
+    {
+      "properties": {
+        "ok": {"const": false},
+        "data": {"type": "null"},
+        "issues": {"contains": {"properties": {"severity": {"const": "error"}}}}
+      }
+    },
+    {
+      "properties": {"ok": {"const": true},"issues": {"items": {"properties": {"severity": {"const": "warning"}}}}},
+      "oneOf": [
+        {"properties": {"command": {"const": "init"},"data": {"$ref": "#/definitions/init"}}},
+        {
+          "properties": {
+            "command": {"const": "status"},
+            "data": {"$ref": "#/definitions/status"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        },
+        {"properties": {"command": {"const": "schema"},"data": {"$ref": "#/definitions/schema"}}},
+        {
+          "properties": {
+            "command": {"const": "view"},
+            "data": {"$ref": "#/definitions/view"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        },
+        {
+          "properties": {
+            "command": {"const": "find"},
+            "data": {"$ref": "#/definitions/find"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        },
+        {
+          "properties": {
+            "command": {"const": "show"},
+            "data": {"$ref": "#/definitions/show"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        },
+        {
+          "properties": {
+            "command": {"const": "trace"},
+            "data": {"$ref": "#/definitions/trace"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        },
+        {
+          "properties": {
+            "command": {"const": "check"},
+            "data": {"$ref": "#/definitions/check"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        },
+        {
+          "properties": {
+            "command": {"const": "plan"},
+            "data": {"$ref": "#/definitions/plan"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        },
+        {
+          "properties": {
+            "command": {"const": "apply"},
+            "data": {"$ref": "#/definitions/apply"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        },
+        {
+          "properties": {
+            "command": {"const": "history"},
+            "data": {"$ref": "#/definitions/history"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        },
+        {
+          "properties": {
+            "command": {"const": "diff"},
+            "data": {"$ref": "#/definitions/diff"},
+            "revision": {"$ref": "#/definitions/revision"}
+          }
+        }
+      ]
+    }
+  ],
+  "definitions": {
+    "address": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^(?:BRL|UC|REQ|TERM|SRC|ARCH|ART|QST|GUIDE)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"
+        },
+        {"type": "string","pattern": "^(?:BR)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        {"const": "BRD"}
+      ]
+    },
+    "revision": {"type": "string","pattern": "^(?!current$)[A-Za-z0-9][A-Za-z0-9_.-]*$"},
+    "asset": {
+      "type": "object",
+      "properties": {
+        "file": {"type": "string","pattern": "\\S"},
+        "bytes": {"type": "integer","minimum": 0},
+        "sha256": {"type": "string","pattern": "^[a-f0-9]{64}$"}
+      },
+      "required": ["file","bytes","sha256"],
+      "additionalProperties": true
+    },
+    "issue": {
+      "type": "object",
+      "properties": {
+        "severity": {"type": "string","enum": ["error","warning"]},
+        "code": {"type": "string","pattern": "^[A-Z][A-Z0-9_]*$"},
+        "message": {"type": "string","pattern": "\\S"},
+        "id": {"type": "string","pattern": "\\S"},
+        "field": {"type": "string","pattern": "^/"},
+        "target": {"type": "string","pattern": "\\S"},
+        "index": {"type": "integer","minimum": 0}
+      },
+      "required": ["severity","code","message"],
+      "additionalProperties": true
+    },
+    "edge": {
+      "type": "object",
+      "properties": {
+        "source": {"$ref": "#/definitions/address"},
+        "field": {"type": "string","pattern": "^/"},
+        "target": {"$ref": "#/definitions/address"}
+      },
+      "required": ["source","field","target"],
+      "additionalProperties": true
+    },
+    "node": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/definitions/address"},
+        "title": {"type": "string","pattern": "\\S"},
+        "depth": {"type": "integer","minimum": 0}
+      },
+      "required": ["id","title","depth"],
+      "additionalProperties": true
+    },
+    "hit": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/definitions/address"},
+        "title": {"type": "string","pattern": "\\S"},
+        "reason": {"type": "string","enum": ["id","title","text","term","asset","list","related"]},
+        "snippet": {"type": "string"}
+      },
+      "required": ["id","title","reason","snippet"],
+      "additionalProperties": true
+    },
+    "entry": {
+      "type": "object",
+      "properties": {
+        "record": {
+          "type": "object",
+          "properties": {"id": {"$ref": "#/definitions/address"}},
+          "required": ["id"],
+          "additionalProperties": true
+        },
+        "state": {"type": "string","enum": ["open","resolved","withdrawn"]},
+        "asset": {"$ref": "#/definitions/asset"}
+      },
+      "required": ["record"],
+      "additionalProperties": true
+    },
+    "mention": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/definitions/address"},
+        "field": {"type": "string","pattern": "^/"},
+        "match": {"type": "string","pattern": "\\S"},
+        "snippet": {"type": "string","pattern": "\\S"}
+      },
+      "required": ["id","field","match","snippet"],
+      "additionalProperties": true
+    },
+    "assignment": {
+      "type": "object",
+      "properties": {
+        "index": {"type": "integer","minimum": 0},
+        "id": {
+          "type": "string",
+          "pattern": "^(?:BRL|UC|REQ|TERM|SRC|ARCH|ART|QST|GUIDE)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"
+        },
+        "as": {"type": "string","pattern": "\\S"}
+      },
+      "required": ["index","id"],
+      "additionalProperties": true
+    },
+    "fieldChange": {
+      "type": "object",
+      "properties": {"field": {"type": "string","pattern": "\\S"},"before": {},"after": {}},
+      "required": ["field"],
+      "additionalProperties": true,
+      "anyOf": [{"required": ["before"]},{"required": ["after"]}]
+    },
+    "assetChange": {
+      "type": "object",
+      "properties": {"before": {"$ref": "#/definitions/asset"},"after": {"$ref": "#/definitions/asset"}},
+      "required": [],
+      "additionalProperties": true,
+      "anyOf": [{"required": ["before"]},{"required": ["after"]}]
+    },
+    "change": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/definitions/address"},
+        "fields": {"type": "array","items": {"$ref": "#/definitions/fieldChange"}},
+        "asset": {"$ref": "#/definitions/assetChange"}
+      },
+      "required": ["id","fields"],
+      "additionalProperties": true,
+      "anyOf": [{"required": ["asset"]},{"properties": {"fields": {"minItems": 1}}}]
+    },
+    "event": {
+      "type": "object",
+      "properties": {
+        "revision": {"$ref": "#/definitions/revision"},
+        "parent": {"oneOf": [{"$ref": "#/definitions/revision"},{"type": "null"}]},
+        "time": {"type": "string","format": "date-time"},
+        "plan": {"oneOf": [{"type": "string","pattern": "\\S"},{"type": "null"}]},
+        "ids": {"type": "array","items": {"$ref": "#/definitions/address"},"uniqueItems": true}
+      },
+      "required": ["revision","parent","time","plan","ids"],
+      "additionalProperties": true
+    },
+    "init": {
+      "type": "object",
+      "properties": {
+        "root": {"type": "string","pattern": "\\S"},
+        "dry_run": {"type": "boolean"},
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": {"type": "string","pattern": "\\S"},
+              "action": {"type": "string","enum": ["create","append","unchanged"]}
+            },
+            "required": ["path","action"],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": ["root","dry_run","files"],
+      "additionalProperties": true
+    },
+    "status": {
+      "type": "object",
+      "properties": {
+        "root": {"type": "string","pattern": "\\S"},
+        "instructions": {"type": "string","enum": ["ok","missing","modified"]},
+        "open_questions": {"type": "integer","minimum": 0},
+        "next_br": {"type": "string","pattern": "^(?:BR)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"}
+      },
+      "required": ["root","instructions","open_questions","next_br"],
+      "additionalProperties": true
+    },
+    "schema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "enum": [
+            "record",
+            "response",
+            "change",
+            "BR",
+            "BRD",
+            "BRL",
+            "UC",
+            "REQ",
+            "TERM",
+            "SRC",
+            "ARCH",
+            "ART",
+            "QST",
+            "GUIDE"
+          ]
+        },
+        "schema": {"type": "object"}
+      },
+      "required": ["name","schema"],
+      "additionalProperties": true
+    },
+    "view": {
+      "type": "object",
+      "properties": {
+        "url": {"type": "string","pattern": "^http://127\\.0\\.0\\.1:[0-9]+/"},
+        "ref": {"$ref": "#/definitions/address"}
+      },
+      "required": ["url","ref"],
+      "additionalProperties": true
+    },
+    "find": {
+      "type": "object",
+      "properties": {
+        "items": {"type": "array","items": {"$ref": "#/definitions/hit"}},
+        "next_cursor": {"oneOf": [{"type": "string","pattern": "\\S"},{"type": "null"}]}
+      },
+      "required": ["items","next_cursor"],
+      "additionalProperties": true
+    },
+    "show": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"items": {"type": "array","items": {"$ref": "#/definitions/entry"},"minItems": 1}},
+          "required": ["items"],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {"$ref": "#/definitions/address"},
+            "encoding": {"type": "string","enum": ["utf8","base64"]},
+            "content": {"type": "string"}
+          },
+          "required": ["id","encoding","content"],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "trace": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "nodes": {"type": "array","items": {"$ref": "#/definitions/node"},"minItems": 1},
+            "edges": {"type": "array","items": {"$ref": "#/definitions/edge"}}
+          },
+          "required": ["nodes","edges"],
+          "additionalProperties": true
+        },
+        {
+          "type": "object",
+          "properties": {"mentions": {"type": "array","items": {"$ref": "#/definitions/mention"}}},
+          "required": ["mentions"],
+          "additionalProperties": true
+        }
+      ]
+    },
+    "check": {
+      "type": "object",
+      "properties": {"records": {"type": "integer","minimum": 0},"links": {"type": "integer","minimum": 0}},
+      "required": ["records","links"],
+      "additionalProperties": true
+    },
+    "plan": {
+      "type": "object",
+      "properties": {
+        "plan": {"type": "string","pattern": "\\S"},
+        "expires_at": {"type": "string","format": "date-time"},
+        "assigned": {"type": "array","items": {"$ref": "#/definitions/assignment"}},
+        "changes": {"type": "array","items": {"$ref": "#/definitions/change"},"minItems": 1},
+        "affected": {
+          "type": "object",
+          "properties": {
+            "before": {"type": "array","items": {"$ref": "#/definitions/edge"}},
+            "after": {"type": "array","items": {"$ref": "#/definitions/edge"}}
+          },
+          "required": ["before","after"],
+          "additionalProperties": true
+        },
+        "review_questions": {
+          "type": "array",
+          "items": {"type": "string","pattern": "^(?:QST)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+          "uniqueItems": true
+        }
+      },
+      "required": ["plan","expires_at","assigned","changes","affected","review_questions"],
+      "additionalProperties": true
+    },
+    "apply": {
+      "type": "object",
+      "properties": {
+        "plan": {"type": "string","pattern": "\\S"},
+        "base": {"$ref": "#/definitions/revision"},
+        "ids": {
+          "type": "array",
+          "items": {"$ref": "#/definitions/address"},
+          "uniqueItems": true,
+          "minItems": 1
+        },
+        "replayed": {"type": "boolean"}
+      },
+      "required": ["plan","base","ids","replayed"],
+      "additionalProperties": true
+    },
+    "history": {
+      "type": "object",
+      "properties": {
+        "items": {"type": "array","items": {"$ref": "#/definitions/event"}},
+        "next_cursor": {"oneOf": [{"type": "string","pattern": "\\S"},{"type": "null"}]}
+      },
+      "required": ["items","next_cursor"],
+      "additionalProperties": true
+    },
+    "diff": {
+      "type": "object",
+      "properties": {
+        "from": {"$ref": "#/definitions/revision"},
+        "to": {"$ref": "#/definitions/revision"},
+        "changes": {"type": "array","items": {"$ref": "#/definitions/change"}}
+      },
+      "required": ["from","to","changes"],
+      "additionalProperties": true
+    }
+  }
+}

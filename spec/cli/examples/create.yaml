@@ -1,0 +1,19 @@
+v: 1
+base: r_notes_17
+changes:
+  - op: create
+    type: REQ
+    as: hint
+    set:
+      kind: functional
+      title: Подсказка о перекрытии
+      statement: >-
+        При наведении на стопку система показывает число полностью скрытых
+        карточек под верхней карточкой.
+      related_to: [UC-001, "@stack"]
+  - op: create
+    type: TERM
+    as: stack
+    set:
+      title: Стопка
+      definition: Группа карточек, в которой одна карточка полностью закрывает остальные.

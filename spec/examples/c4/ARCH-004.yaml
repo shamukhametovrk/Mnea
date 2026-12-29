@@ -1,0 +1,7 @@
+id: ARCH-004
+kind: container
+title: Серверная часть
+description: Принимает и сохраняет изменения положения карточек.
+system: ARCH-001
+related_to:
+  - REQ-014

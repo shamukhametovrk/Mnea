@@ -1,0 +1,12 @@
+id: ARCH-003
+kind: container
+title: Веб-приложение
+description: Показывает холст и позволяет перемещать карточки.
+system: ARCH-001
+technology: TypeScript, React
+interactions:
+  - target: ARCH-004
+    label: Передаёт новые координаты карточки
+    protocol: HTTPS
+related_to:
+  - REQ-014

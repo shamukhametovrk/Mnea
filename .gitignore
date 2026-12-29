@@ -1,0 +1,12 @@
+bin/
+*.exe
+*.test
+*.log
+node_modules/
+web/dist/
+__pycache__/
+*.pyc
+.docs/
+artifacts/
+!spec/examples/artifacts/
+!spec/examples/artifacts/**

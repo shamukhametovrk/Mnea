@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "command": "apply",
+  "ok": true,
+  "revision": "r_notes_18",
+  "data": {
+    "plan": "p_notes_answer",
+    "base": "r_notes_17",
+    "ids": [
+      "REQ-021",
+      "QST-001"
+    ],
+    "replayed": false
+  },
+  "issues": []
+}

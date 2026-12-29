@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "command": "trace",
+  "ok": true,
+  "revision": "r_notes_17",
+  "data": {
+    "nodes": [
+      {
+        "id": "REQ-014",
+        "title": "Перемещение карточек прошедших дней",
+        "depth": 0
+      },
+      {
+        "id": "ARCH-003",
+        "title": "Веб-приложение",
+        "depth": 1
+      },
+      {
+        "id": "ARCH-004",
+        "title": "Серверная часть",
+        "depth": 1
+      },
+      {
+        "id": "ART-001",
+        "title": "Сохранение положения карточки",
+        "depth": 1
+      }
+    ],
+    "edges": [
+      {
+        "source": "ARCH-003",
+        "field": "/related_to/0",
+        "target": "REQ-014"
+      },
+      {
+        "source": "ARCH-004",
+        "field": "/related_to/0",
+        "target": "REQ-014"
+      },
+      {
+        "source": "ART-001",
+        "field": "/related_to/2",
+        "target": "REQ-014"
+      }
+    ]
+  },
+  "issues": []
+}

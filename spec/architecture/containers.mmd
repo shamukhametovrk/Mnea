@@ -1,0 +1,16 @@
+flowchart TB
+    Agent["Среда агента"] -->|"Аргументы, stdin, JSON"| CLI
+    User["Владелец"] -->|"init, view"| CLI
+    User -->|"Просмотр и сравнение"| UI
+    subgraph Project["Утилита в одном проекте"]
+        CLI["Команды docs · Go"]
+        Server["Локальный HTTP-сервер · Go"]
+        UI["Приложение браузера · TypeScript"]
+        DB[("Файл проекта · SQLite")]
+        CLI -->|"Запускает в том же процессе при view"| Server
+        CLI -->|"Чтение и запись"| DB
+        UI -->|"GET с указанием редакции"| Server
+        Server -->|"Чтение"| DB
+    end
+    CLI -->|"Управляемый блок"| Rules["AGENTS.md"]
+    Rules -->|"Инструкции"| Agent

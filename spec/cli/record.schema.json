@@ -1,0 +1,208 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Записи документации · CLI v1",
+  "description": "Представление после назначения ID и разрешения локальных имён. Ссылочная целостность проверяется в рамках редакции.",
+  "oneOf": [
+    {"$ref": "#/definitions/BRD"},
+    {"$ref": "#/definitions/BR"},
+    {"$ref": "#/definitions/BRL"},
+    {"$ref": "#/definitions/UC"},
+    {"$ref": "#/definitions/REQ"},
+    {"$ref": "#/definitions/TERM"},
+    {"$ref": "#/definitions/SRC"},
+    {"$ref": "#/definitions/ARCH"},
+    {"$ref": "#/definitions/ART"},
+    {"$ref": "#/definitions/QST"},
+    {"$ref": "#/definitions/GUIDE"}
+  ],
+  "definitions": {
+    "address": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^(?:BRL|UC|REQ|TERM|SRC|ARCH|ART|QST|GUIDE)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"
+        },
+        {"type": "string","pattern": "^(?:BR)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        {"const": "BRD"}
+      ]
+    },
+    "archId": {"type": "string","pattern": "^(?:ARCH)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+    "relation": {"type": "array","items": {"$ref": "#/definitions/address"},"uniqueItems": true},
+    "step": {
+      "type": "object",
+      "properties": {"id": {"type": "string","pattern": "\\S"},"action": {"type": "string","pattern": "\\S"}},
+      "required": ["id","action"],
+      "additionalProperties": false
+    },
+    "alternative": {
+      "type": "object",
+      "properties": {
+        "before_step": {"type": "string","pattern": "\\S"},
+        "condition": {"type": "string","pattern": "\\S"},
+        "steps": {"type": "array","items": {"type": "string","pattern": "\\S"},"minItems": 1},
+        "resume_at": {"type": "string","pattern": "\\S"}
+      },
+      "required": ["before_step","condition","steps","resume_at"],
+      "additionalProperties": false
+    },
+    "criterion": {
+      "type": "object",
+      "properties": {
+        "given": {"type": "string","pattern": "\\S"},
+        "when": {"type": "string","pattern": "\\S"},
+        "then": {"type": "string","pattern": "\\S"}
+      },
+      "required": ["given","when","then"],
+      "additionalProperties": false
+    },
+    "interaction": {
+      "type": "object",
+      "properties": {
+        "target": {"$ref": "#/definitions/archId"},
+        "label": {"type": "string","pattern": "\\S"},
+        "protocol": {"type": "string","pattern": "\\S"}
+      },
+      "required": ["target","label"],
+      "additionalProperties": false
+    },
+    "BRD": {
+      "type": "object",
+      "properties": {"id": {"const": "BRD"},"body": {"type": "string","pattern": "\\S"}},
+      "required": ["id","body"],
+      "additionalProperties": false
+    },
+    "BR": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:BR)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "title": {"type": "string","pattern": "\\S"},
+        "body": {"type": "string"}
+      },
+      "required": ["id","title","body"],
+      "additionalProperties": false
+    },
+    "BRL": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:BRL)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "title": {"type": "string","pattern": "\\S"},
+        "rule": {"type": "string","pattern": "\\S"},
+        "related_to": {"$ref": "#/definitions/relation"}
+      },
+      "required": ["id","title","rule"],
+      "additionalProperties": false
+    },
+    "UC": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:UC)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "title": {"type": "string","pattern": "\\S"},
+        "actor": {"type": "string","pattern": "\\S"},
+        "goal": {"type": "string","pattern": "\\S"},
+        "preconditions": {"type": "array","items": {"type": "string","pattern": "\\S"}},
+        "main_flow": {"type": "array","items": {"$ref": "#/definitions/step"},"minItems": 1},
+        "alternatives": {"type": "array","items": {"$ref": "#/definitions/alternative"}},
+        "postconditions": {"type": "array","items": {"type": "string","pattern": "\\S"}},
+        "related_to": {"$ref": "#/definitions/relation"}
+      },
+      "required": ["id","title","actor","goal","main_flow"],
+      "additionalProperties": false
+    },
+    "REQ": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:REQ)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "kind": {"type": "string","enum": ["functional","data","interface","quality","constraint"]},
+        "title": {"type": "string","pattern": "\\S"},
+        "statement": {"type": "string","pattern": "\\S"},
+        "acceptance_criteria": {"type": "array","items": {"$ref": "#/definitions/criterion"}},
+        "related_to": {"$ref": "#/definitions/relation"}
+      },
+      "required": ["id","kind","title","statement"],
+      "additionalProperties": false
+    },
+    "TERM": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:TERM)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "title": {"type": "string","pattern": "\\S"},
+        "definition": {"type": "string","pattern": "\\S"},
+        "aliases": {"type": "array","items": {"type": "string","pattern": "\\S"}},
+        "related_to": {"$ref": "#/definitions/relation"}
+      },
+      "required": ["id","title","definition"],
+      "additionalProperties": false
+    },
+    "SRC": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:SRC)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "title": {"type": "string","pattern": "\\S"},
+        "file": {"type": "string","pattern": "\\S"},
+        "url": {"type": "string","pattern": "\\S"},
+        "description": {"type": "string","pattern": "\\S"},
+        "related_to": {"$ref": "#/definitions/relation"}
+      },
+      "required": ["id","title"],
+      "additionalProperties": false,
+      "oneOf": [{"required": ["file"]},{"required": ["url"]}]
+    },
+    "ARCH": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:ARCH)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "kind": {"type": "string","enum": ["person","system","container"]},
+        "title": {"type": "string","pattern": "\\S"},
+        "description": {"type": "string","pattern": "\\S"},
+        "system": {"$ref": "#/definitions/archId"},
+        "technology": {"type": "string","pattern": "\\S"},
+        "interactions": {"type": "array","items": {"$ref": "#/definitions/interaction"}},
+        "related_to": {"$ref": "#/definitions/relation"}
+      },
+      "required": ["id","kind","title","description"],
+      "additionalProperties": false,
+      "if": {"properties": {"kind": {"const": "container"}}},
+      "then": {"required": ["system"]},
+      "else": {"not": {"anyOf": [{"required": ["system"]},{"required": ["technology"]}]}}
+    },
+    "ART": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:ART)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "kind": {
+          "type": "string",
+          "enum": ["sequence","activity","class","state","er","openapi","asyncapi","other"]
+        },
+        "title": {"type": "string","pattern": "\\S"},
+        "file": {"type": "string","pattern": "\\S"},
+        "related_to": {"$ref": "#/definitions/relation"}
+      },
+      "required": ["id","kind","title","file"],
+      "additionalProperties": false
+    },
+    "QST": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:QST)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "question": {"type": "string","pattern": "\\S"},
+        "resolved_by": {"$ref": "#/definitions/address"},
+        "withdrawn_by": {"$ref": "#/definitions/address"},
+        "related_to": {"$ref": "#/definitions/relation"}
+      },
+      "required": ["id","question"],
+      "additionalProperties": false,
+      "not": {"required": ["resolved_by","withdrawn_by"]}
+    },
+    "GUIDE": {
+      "type": "object",
+      "properties": {
+        "id": {"type": "string","pattern": "^(?:GUIDE)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"},
+        "title": {"type": "string","pattern": "\\S"},
+        "body": {"type": "string"},
+        "related_to": {"$ref": "#/definitions/relation"}
+      },
+      "required": ["id","title","body"],
+      "additionalProperties": false
+    }
+  }
+}

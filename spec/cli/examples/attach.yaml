@@ -1,0 +1,6 @@
+v: 1
+base: r_notes_17
+changes:
+  - op: update
+    id: SRC-001
+    attach: regulation-v2.md

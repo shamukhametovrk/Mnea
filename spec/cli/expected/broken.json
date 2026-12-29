@@ -1,0 +1,33 @@
+{
+  "v": 1,
+  "command": "plan",
+  "ok": false,
+  "revision": "r_notes_17",
+  "data": null,
+  "issues": [
+    {
+      "severity": "error",
+      "code": "BROKEN_REF",
+      "message": "После удаления ссылка ведёт к отсутствующей записи.",
+      "id": "ARCH-003",
+      "field": "/related_to/0",
+      "target": "REQ-014"
+    },
+    {
+      "severity": "error",
+      "code": "BROKEN_REF",
+      "message": "После удаления ссылка ведёт к отсутствующей записи.",
+      "id": "ARCH-004",
+      "field": "/related_to/0",
+      "target": "REQ-014"
+    },
+    {
+      "severity": "error",
+      "code": "BROKEN_REF",
+      "message": "После удаления ссылка ведёт к отсутствующей записи.",
+      "id": "ART-001",
+      "field": "/related_to/2",
+      "target": "REQ-014"
+    }
+  ]
+}

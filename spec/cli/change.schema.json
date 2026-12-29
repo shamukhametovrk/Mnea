@@ -1,0 +1,120 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Файл изменений · CLI v1",
+  "description": "Один вызов docs plan. После подстановки имён и слияния полей результат проверяется по record.schema.json.",
+  "type": "object",
+  "properties": {
+    "v": {"const": 1},
+    "base": {"$ref": "#/definitions/revision"},
+    "changes": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {"$ref": "#/definitions/create"},
+          {"$ref": "#/definitions/update"},
+          {"$ref": "#/definitions/delete"},
+          {"$ref": "#/definitions/restore"}
+        ]
+      },
+      "minItems": 1
+    }
+  },
+  "required": ["v","base","changes"],
+  "additionalProperties": false,
+  "definitions": {
+    "cardId": {
+      "type": "string",
+      "pattern": "^(?:BRL|UC|REQ|TERM|SRC|ARCH|ART|QST|GUIDE)-(?:00[1-9]|0[1-9][0-9]|[1-9][0-9]{2,})$"
+    },
+    "revision": {"type": "string","pattern": "^(?!current$)[A-Za-z0-9][A-Za-z0-9_.-]*$"},
+    "field": {
+      "type": "string",
+      "enum": [
+        "title",
+        "rule",
+        "related_to",
+        "actor",
+        "goal",
+        "preconditions",
+        "main_flow",
+        "alternatives",
+        "postconditions",
+        "kind",
+        "statement",
+        "acceptance_criteria",
+        "definition",
+        "aliases",
+        "file",
+        "url",
+        "description",
+        "system",
+        "technology",
+        "interactions",
+        "question",
+        "resolved_by",
+        "withdrawn_by",
+        "body"
+      ]
+    },
+    "value": {
+      "anyOf": [
+        {"type": "string"},
+        {"type": "boolean"},
+        {"type": "number"},
+        {"type": "array","items": {"$ref": "#/definitions/value"}},
+        {"type": "object","additionalProperties": {"$ref": "#/definitions/value"}}
+      ]
+    },
+    "set": {
+      "type": "object",
+      "propertyNames": {"$ref": "#/definitions/field"},
+      "minProperties": 1,
+      "additionalProperties": {"$ref": "#/definitions/value"}
+    },
+    "unset": {"type": "array","items": {"$ref": "#/definitions/field"},"minItems": 1,"uniqueItems": true},
+    "create": {
+      "type": "object",
+      "properties": {
+        "op": {"const": "create"},
+        "type": {"type": "string","enum": ["BRL","UC","REQ","TERM","SRC","ARCH","ART","QST","GUIDE"]},
+        "as": {"type": "string","pattern": "^[a-z][a-z0-9_]*$"},
+        "set": {"$ref": "#/definitions/set"},
+        "attach": {"type": "string","pattern": "\\S"}
+      },
+      "required": ["op","type","set"],
+      "additionalProperties": false
+    },
+    "update": {
+      "type": "object",
+      "properties": {
+        "op": {"const": "update"},
+        "id": {"oneOf": [{"$ref": "#/definitions/cardId"},{"const": "BRD"}]},
+        "set": {"$ref": "#/definitions/set"},
+        "unset": {"$ref": "#/definitions/unset"},
+        "attach": {"type": "string","pattern": "\\S"}
+      },
+      "required": ["op","id"],
+      "additionalProperties": false,
+      "anyOf": [{"required": ["set"]},{"required": ["unset"]},{"required": ["attach"]}]
+    },
+    "delete": {
+      "type": "object",
+      "properties": {"op": {"const": "delete"},"id": {"$ref": "#/definitions/cardId"}},
+      "required": ["op","id"],
+      "additionalProperties": false
+    },
+    "restore": {
+      "type": "object",
+      "properties": {
+        "op": {"const": "restore"},
+        "id": {"$ref": "#/definitions/cardId"},
+        "from": {"$ref": "#/definitions/revision"},
+        "set": {"$ref": "#/definitions/set"},
+        "unset": {"$ref": "#/definitions/unset"},
+        "attach": {"type": "string","pattern": "\\S"}
+      },
+      "required": ["op","id","from"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "command": "apply",
+  "ok": false,
+  "revision": "r_notes_18",
+  "data": null,
+  "issues": [
+    {
+      "severity": "error",
+      "code": "STALE_BASE",
+      "message": "План подготовлен для r_notes_17. Текущая редакция — r_notes_18. Подготовьте новый план."
+    }
+  ]
+}

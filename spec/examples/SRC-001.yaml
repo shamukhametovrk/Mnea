@@ -1,0 +1,6 @@
+id: SRC-001
+title: Регламент ведения личного дневника
+file: materials/regulation.md
+description: Учебный пример внешнего материала для проекта «Личные заметки».
+related_to:
+  - BRL-003
