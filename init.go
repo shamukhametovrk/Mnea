@@ -136,7 +136,7 @@ func (r *request) verify(pending bool) (original, expected string) {
 			fail(3, "VERSION_MISMATCH", "Завершите настройку той же версией утилиты.")
 		}
 		if !pending {
-			r.warn("TEMPLATE_CHANGED", "Шаблон инструкций отличается от сохранённого. Для перехода с docs проверьте mnea init --dry-run.")
+			r.warn("TEMPLATE_CHANGED", "Доступны другие инструкции. Проверьте mnea init --update-instructions --dry-run.")
 		}
 	}
 	r.templateHash = hash
@@ -241,7 +241,7 @@ func managedBlock(s string) (raw, brand string) {
 			return "", name
 		}
 		after := s[stop+len(end):]
-		if start > 0 && s[start-1] != '\n' || after != "" && !strings.HasPrefix(after, "\n") && !strings.HasPrefix(after, "\r\n") {
+		if start > 0 && s[start-1] != '\n' && s[:start] != "\uFEFF" || after != "" && !strings.HasPrefix(after, "\n") && !strings.HasPrefix(after, "\r\n") {
 			return "", name
 		}
 		raw, brand = s[start:stop+len(end)], name
@@ -280,6 +280,10 @@ func (r *request) initProject() M {
 		defer lock.Unlock()
 	}
 	old, from, state := instructions(r.root)
+	update := r.has("update-instructions")
+	if update && (state == "missing" || !exists(filepath.Join(r.root, database))) {
+		conflict("Нет настроенного проекта с блоком инструкций. Проверьте mnea init --dry-run.")
+	}
 	if state == "modified" && !exists(filepath.Join(r.root, ".docs")) || !utf8.Valid(old) {
 		conflict("Проверьте маркеры и кодировку AGENTS.md. Исходный файл сохранён.")
 	}
@@ -313,8 +317,8 @@ func (r *request) initProject() M {
 		if r.storedState(old, state) == "modified" {
 			conflict("Изменён блок AGENTS.md. Проверьте маркеры и содержимое.")
 		}
-		if raw, brand := managedBlock(string(old)); brand == "docs" && raw != "" && state != "ok" {
-			// The block matched the template hash recorded by the old CLI.
+		if raw, brand := managedBlock(string(old)); (brand == "docs" || update) && raw != "" && state != "ok" {
+			// storedState verified the previous template before replacement.
 			replacement := block
 			if strings.Contains(raw, "\r\n") {
 				replacement = strings.ReplaceAll(block, "\n", "\r\n")
@@ -326,13 +330,17 @@ func (r *request) initProject() M {
 		if expected != "" && (from != original && from != expected || to != expected) {
 			conflict("Во время настройки изменился AGENTS.md. Сохранён текущий текст.")
 		}
+		writeHash := (action != "unchanged" || state == "ok") && r.templateHash != digest([]byte(block))
+		if dbAction == "unchanged" && (writeHash || expected != "") {
+			dbAction = "update"
+		}
 		if !dry {
 			if action != "unchanged" {
 				installInstructions(r.root, from, next)
 				checkpoint("after-instructions")
 			}
 			// A previous run may have installed the exact new block just before interruption.
-			if (action != "unchanged" || state == "ok") && r.templateHash != digest([]byte(block)) {
+			if writeHash {
 				r.templateHash = digest([]byte(block))
 				run(tx, "UPDATE project SET instructions_hash=?", r.templateHash)
 			}
@@ -347,7 +355,7 @@ func (r *request) initProject() M {
 	}
 	r.warnings(next)
 	if action == "unchanged" && r.templateHash != digest([]byte(block)) && state != "ok" {
-		r.warn("TEMPLATE_CHANGED", "Сохранён блок инструкций прежней версии Mnea.")
+		r.warn("TEMPLATE_CHANGED", "Сохранён прежний блок. Для обновления используйте mnea init --update-instructions.")
 	}
 	return M{"root": r.root, "dry_run": dry, "files": []M{{"path": database, "action": dbAction}, {"path": agents, "action": action}}}
 }

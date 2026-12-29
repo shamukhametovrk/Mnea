@@ -82,7 +82,7 @@ type command struct {
 }
 
 var commands = map[string]command{
-	"init":    {"[--dry-run]", "init --dry-run", "Подготовить текущую папку. --dry-run только показывает будущие действия.", "dry-run", 0, 0},
+	"init":    {"[--update-instructions] [--dry-run]", "init --dry-run", "Подготовить текущую папку. --update-instructions обновляет целый блок существующего проекта. --dry-run только показывает будущие действия.", "dry-run update-instructions", 0, 0},
 	"status":  {"", "status --json", "Корень, состояние инструкций, текущая редакция, число открытых вопросов и следующий BR.", "", 0, 0},
 	"schema":  {"NAME", "schema REQ", "Имена: change, record, response, BRD, BR, BRL, UC, REQ, TERM, ARCH, ART, SRC, QST, GUIDE.", "", 1, 1},
 	"view":    {"[REF] [--port N] [--no-open]", "view BRD --no-open", "Открыть BRD или запись в браузере. Порт выбирается автоматически. Для остановки нажмите Ctrl+C.", "port no-open", 0, 1},
@@ -126,7 +126,7 @@ func (r *request) parse(tokens []string) {
 			usage("Неизвестный или повторный параметр " + t)
 		}
 		val := "true"
-		if !slices.Contains([]string{"json", "no-open", "dry-run", "asset", "context", "mentions"}, k) {
+		if !slices.Contains([]string{"json", "no-open", "dry-run", "update-instructions", "asset", "context", "mentions"}, k) {
 			i++
 			if i >= len(tokens) || tokens[i] == "" || strings.HasPrefix(tokens[i], "--") {
 				usage("Ожидается значение " + t)

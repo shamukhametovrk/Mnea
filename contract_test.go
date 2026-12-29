@@ -133,7 +133,7 @@ func TestLegacyInstructions(t *testing.T) {
 	expect(legacy)
 	dry := checkCall(t, root, 0, "init", "--dry-run")
 	files := arr(obj(dry["data"])["files"])
-	if obj(files[0])["action"] != "unchanged" || obj(files[1])["action"] != "update" {
+	if obj(files[0])["action"] != "update" || obj(files[1])["action"] != "update" {
 		t.Fatal(files)
 	}
 	expect(legacy)
@@ -153,6 +153,44 @@ func TestLegacyInstructions(t *testing.T) {
 		t.Fatal(v)
 	}
 	expect(next)
+}
+
+func TestUpdateInstructions(t *testing.T) {
+	root := t.TempDir()
+	const flag = "--update-instructions"
+	checkCall(t, root, 3, "init", flag)
+	old := block
+	defer func() { block = old }()
+	rev := checkCall(t, root, 0, "init")["revision"]
+	block = strings.Replace(old, "В этом проекте", "В новом проекте", 1)
+	file := filepath.Join(root, agents)
+	original := "\uFEFF" + strings.ReplaceAll(old, "\n", "\r\n") + "\r\nПосле"
+	read := func() string { b, e := os.ReadFile(file); must(e); return string(b) }
+	for _, invalid := range []string{"Мой текст", original + "\n" + old, strings.Replace(original, "В этом", "Сбой", 1)} {
+		must(os.WriteFile(file, []byte(invalid), 0600))
+		checkCall(t, root, 3, "init", flag)
+		if read() != invalid {
+			t.Fatal("overwrote manual edit")
+		}
+	}
+	must(os.WriteFile(file, []byte(original), 0600))
+	for _, dry := range []bool{true, false} {
+		args := []string{flag}
+		if dry {
+			args = append(args, "--dry-run")
+		}
+		v := checkCall(t, root, 0, "init", args...)
+		if v["revision"] != rev || obj(arr(obj(v["data"])["files"])[1])["action"] != "update" {
+			t.Fatal(v)
+		}
+		if dry && read() != original {
+			t.Fatal("dry run wrote instructions")
+		}
+	}
+	checkCall(t, root, 0, "init", flag)
+	if read() != strings.Replace(original, "В этом проекте", "В новом проекте", 1) || len(arr(checkCall(t, root, 0, "status")["issues"])) != 0 {
+		t.Fatal("template mismatch")
+	}
 }
 
 func TestCompatibleTemplate(t *testing.T) {
