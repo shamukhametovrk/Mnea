@@ -39,8 +39,12 @@ export async function differences(page:Snapshot,r:Route){
     ${!result.data.changes.length&&empty('Редакции совпадают.')}
     ${result.data.changes.map(change=>{
       const fields=change.asset?[...change.fields,{field:'asset',...change.asset}]:change.fields
-      const past=fields.some(f=>f.before!==undefined)
-      const now=fields.some(f=>f.after!==undefined)
+      // Only a required field must be present in a creation/deletion diff.
+      // Optional links can disappear while the containing record remains.
+      const key=change.id==='BRD'?'body':change.id.startsWith('QST-')?'question':'title'
+      const required=change.fields.find(f=>f.field===key)
+      const past=!required||required.before!==undefined
+      const now=!required||required.after!==undefined
       return html`<section><h2>${change.id}${!past?' · добавлено':!now?' · удалено':''}</h2>
       <div class="actions">
         ${past&&html`<a href="${r.link(change.id,{at:from})}">Открыть до изменения</a>`}

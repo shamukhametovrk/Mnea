@@ -1,12 +1,17 @@
 import './base.css'
 import './ui.css'
+import './diagrams.css'
+import {mountGraphic} from './graphics'
+import {context,details} from './architecture'
+import {attachment,download} from './attachments'
+import type {Asset} from './model'
 import {query,ServerError,type Status} from './api'
 import {Snapshot,type Hit,type Items,type Term} from './model'
 import {html,icon,validId,idGroup,Route,sections,tabs,row,empty,type Markup,type Icon} from './ui'
 import {documentPage,related,addTermLinks} from './docs'
 import {timeline,differences} from './history'
 
-interface Screen {body:Markup; terms?:Term[]}
+interface Screen {body:Markup; terms?:Term[]; file?:{asset:Asset;name:string}}
 const main=document.querySelector('main')!
 const side=document.createElement('aside')
 const notice=document.createElement('div')
@@ -44,7 +49,7 @@ function header(r:Route){
     <div class="crumbs">${back&&html`<a href="${back}">${icon('back')} ${r.path==='diff'?'История':'К документу'}</a>`}
     ${isDoc&&r.path!=='BRD'&&html`<a href="${r.section(group)}">${label}</a> ${icon('next')} ${r.path}`}
     ${r.path==='BRD'&&'Описание проекта'}
-    ${at&&html`<a class="pin" href="${r.change({at:undefined,cursor:undefined})}" title="Открыть текущую редакцию">Прошлая редакция ${icon('close')}</a>`}</div>
+    ${at&&html`<a class="pin" href="${r.change({at:undefined,cursor:undefined})}" title="Открыть текущую редакцию">Закреплённая редакция ${icon('close')}</a>`}</div>
     ${isDoc&&html`<a class="history" href="${r.link('history',{ref:r.path,at:undefined})}">${icon('clock')} История</a>`}
   </div>`
 }
@@ -70,13 +75,16 @@ async function results(page:Snapshot,r:Route){
 }
 
 async function render(page:Snapshot,r:Route):Promise<Screen>{
+  if(r.path==='ARCH')return {body:await context(page,r)}
   if(r.path==='history')return {body:await timeline(page,r)}
   if(r.path==='diff')return {body:await differences(page,r)}
   if(r.path==='search'||(r.path!=='BRD'&&Object.hasOwn(sections,r.path)))return {body:await results(page,r)}
   if(!validId(r.path))return {body:html`<h1>Нет такой страницы</h1>${row(r.link('BRD'),'О проекте')}`}
   try {
     const {entry,graph,body}=await documentPage(page,r)
-    return {body:html`${body}${related(entry.record,graph,r)}`,terms:entry.terms}
+    const diagram=entry.record.id.startsWith('ARCH-')?await details(page,r,entry.record):undefined
+    const attached=entry.record.file?await attachment(page,entry.record,r):undefined
+    return {body:html`${body}${diagram}${attached?.block}${related(entry.record,graph,r)}`,terms:entry.terms,file:attached?.file}
   } catch(error) {
     if(error instanceof ServerError && error.code==='NOT_FOUND'){
       return {body:html`<h1>Документ недоступен</h1><p>В этой редакции нет записи ${r.path}.</p>
@@ -120,7 +128,20 @@ async function refresh(){
     if(screen.terms?.length)addTermLinks(article.querySelector('.content')!,screen.terms,r)
     const scroll=shown===key?window.scrollY:positions.get(key)||0
     navigation(r,status.data)
+    if(shown===key){
+      const previous=main.querySelectorAll('details')
+      article.querySelectorAll('details').forEach((detail,index)=>{
+        const old=previous[index]
+        if(old?.open&&old.querySelector('summary')?.textContent===detail.querySelector('summary')?.textContent)detail.open=true
+      })
+    }
+    tip.hidden=true
     main.replaceChildren(article)
+    mountGraphic(main,key)
+    if(screen.file){
+      const {asset,name}=screen.file
+      main.querySelector<HTMLButtonElement>('#download')!.onclick=()=>download(asset,name)
+    }
     main.setAttribute('aria-busy','false')
     document.title=(main.querySelector('h1')?.textContent||'Документация')+' · docs'
     etag=status.etag
@@ -195,6 +216,9 @@ for(const name of ['mouseout','focusout','hashchange','scroll','resize'])window.
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){toggleMenu(false);tip.hidden=true}
   if(e.key==='/'&&e.target!==input&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();input.focus()}
+})
+matchMedia('(max-width: 1079px)').addEventListener('change',()=>{
+  if(selected(new Route())==='ARCH'){pending=true;resume()}
 })
 window.addEventListener('hashchange',go)
 document.addEventListener('visibilitychange',resume)

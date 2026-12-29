@@ -226,12 +226,19 @@ class Model(Notes):
 
     def test_asset_cannot_replace_card(self):
         (self.root / "import.txt").write_bytes(b"source text")
-        for file in ("SRC-001.yaml", "SRC-002.yaml", "SRC-001.yaml/nested.txt"):
+        for file in ("SRC-001.yaml", "SRC-002.yaml", "SRC-001.yaml/nested.txt",
+                     "src-001.yaml", "materials/REGULATION.md"):
             with self.subTest(file=file):
                 self.prepare({"op": "create", "type": "SRC", "attach": "import.txt",
                               "set": {"title": "Материал", "file": file}},
                              base=self.base, rc=5, issue="INVALID_ASSET")
         self.assertEqual(self.current(), self.base)
+        # ART-001 and SRC-002 have different parent directories in the logical tree.
+        artifact = self.data("show", "ART-001", "--asset")
+        self.publish({"op": "create", "type": "SRC", "attach": "import.txt",
+                      "set": {"title": "Материал", "file": "save-card.mmd"}})
+        self.assertEqual(self.data("show", "ART-001", "--asset"), artifact)
+        self.assertEqual(self.data("show", "SRC-002", "--asset")["content"], "source text")
 
     def test_invalid_arch_and_use_case(self):
         for address, fields in [

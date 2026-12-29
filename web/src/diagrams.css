@@ -1,0 +1,30 @@
+.graphic{margin:24px 0;background:var(--panel);border-radius:var(--radius);position:relative;min-width:0}
+.zoom{display:flex;justify-content:flex-end;padding:8px 9px 0;gap:4px}
+.zoom button{height:36px;min-height:36px;width:36px;background:transparent;border:0;color:var(--muted)}
+.zoom button:hover:enabled{color:var(--accent)}
+.viewport{padding-bottom:16px;overflow:auto;max-height:72vh;overscroll-behavior:auto;cursor:grab;scrollbar-color:var(--line) var(--panel)}
+.viewport:active{cursor:grabbing}
+.frame{margin:auto;position:relative;overflow:clip}
+.diagram{position:relative;transform-origin:top left;user-select:none}
+.diagram img{width:100%;display:block;-webkit-user-drag:none}
+.edges{display:block;color:var(--muted)}
+.edge-label,.node{position:absolute;transform:translate(-50%,-50%);z-index:1}
+.edge-label{background:var(--panel);font-size:13px;line-height:1.32;text-align:center;padding:4px;max-height:100px;overflow:hidden}
+.edge-label small{display:block;color:var(--accent);font-size:12px;margin-top:3px}
+.node{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;width:224px;height:135px;border-radius:var(--radius);border:1px solid var(--line);background:var(--control);padding:14px;gap:6px;font-weight:400;color:var(--text);line-height:1.22}
+a.node:hover{background:var(--control-hover);border-color:var(--accent);text-decoration:none}
+a.node:active{transform:translate(-50%,calc(-50% + 1px))}
+.node.core{background:var(--selected);border-color:var(--accent)}
+.node-meta{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted);max-width:100%;overflow:hidden;white-space:nowrap}
+.core .node-meta{color:var(--accent)}
+.node strong,.node .description{display:-webkit-box;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:16px}
+.node .description{font-size:13px;color:var(--muted);-webkit-line-clamp:3}
+.asset-actions{display:flex;align-items:center;gap:15px;flex-wrap:wrap;margin:20px 0}
+.asset-actions button{gap:9px;font-size:14px}
+summary{cursor:pointer;padding:10px 0;color:var(--muted);font-size:15px}
+summary:hover{color:var(--accent)}
+.contract{padding:6px 12px;border-bottom:1px solid var(--line)}
+.contract .contract{background:var(--panel);margin-left:4px}
+.contract b{display:inline-block;min-width:58px;color:var(--accent);margin-right:8px}
+.contract summary span{color:var(--muted);margin-left:10px}
+details summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}

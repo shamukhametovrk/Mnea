@@ -1,0 +1,3 @@
+dist-test/
+playwright-report/
+.verify/

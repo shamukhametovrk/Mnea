@@ -105,7 +105,8 @@ export function related(d:Doc,g:Graph,route:Route){
   const basis=d.resolved_by||d.withdrawn_by
   const nodes=g.nodes.filter(n=>n.id!==d.id)
   const name=(id:string)=>nodes.find(n=>n.id===id)?.title||id
-  const edges=g.edges.filter(edge=>edge.field.startsWith('/related_to/'))
+  const edges=g.edges.filter(edge=>edge.field.startsWith('/related_to/')||
+    edge.field==='/resolved_by'||edge.field==='/withdrawn_by')
   const references=nodes.filter(n=>n.id!==basis&&edges.some(edge=>edge.source===n.id||edge.target===n.id))
   return html`${basis&&html`<h2>${d.resolved_by?'Основание решения':'Причина снятия'}</h2>${row(route.link(basis),name(basis),basis)}`}
     ${references.length>0&&html`<h2>Связанные материалы</h2>${references.map(n=>row(route.link(n.id),n.title,n.id))}`}`
