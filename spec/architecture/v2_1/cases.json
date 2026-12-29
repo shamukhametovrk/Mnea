@@ -1,0 +1,100 @@
+{
+  "description": "Каждая строка задаёт альтернативные вызовы CLI и HTTP и обязательное подмножество полей результата. Фикстура с базой r1 и подготовленным p_one. Перед заменой подготовлен p_two от p_one при s3. Метки и ID условны, клиент подставляет полученные значения. Заголовки сессии и Content-Type опущены.",
+  "steps": [
+    {
+      "cli": ["mnea","review","submit","p_one","--title","Закрепление","--key","k1","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews","headers":{"Idempotency-Key":"k1"},"body":{"op":"submit","plan":"p_one","title":"Закрепление"}},
+      "expected": {"http":200,"exit":0,"data":{"proposal":"q1","version":"p_one","number":1,"state":"open"}}
+    },
+    {
+      "cli": ["mnea","review","show","p_one","--json"],
+      "http": {"method":"GET","path":"/api/v2/reviews/p_one","headers":{}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_one","state":"open","base":"r1","head":"r1","stamp":"s1"}}
+    },
+    {
+      "cli": ["mnea","review","comment","p_one","--text","Только на этом холсте","--target","UC-001","--if-seen","s1","--key","k2","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_one","headers":{"If-Match":"\"s1\"","Idempotency-Key":"k2"},"body":{"op":"comment","target":"UC-001","text":"Только на этом холсте"}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_one","comment":"c1"}}
+    },
+    {
+      "cli": ["mnea","review","comment","p_one","--text","Только на этом холсте","--target","UC-001","--if-seen","s1","--key","k2","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_one","headers":{"If-Match":"\"s1\"","Idempotency-Key":"k2"},"body":{"op":"comment","target":"UC-001","text":"Только на этом холсте"}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_one","comment":"c1"}}
+    },
+    {
+      "cli": ["mnea","review","decide","p_one","accept","--if-seen","s1","--key","k2","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_one","headers":{"If-Match":"\"s1\"","Idempotency-Key":"k2"},"body":{"op":"accept"}},
+      "expected": {"http":409,"exit":6,"code":"KEY_CONFLICT"}
+    },
+    {
+      "cli": ["mnea","review","decide","p_one","accept","--if-seen","s1","--key","k3","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_one","headers":{"If-Match":"\"s1\"","Idempotency-Key":"k3"},"body":{"op":"accept"}},
+      "expected": {"http":412,"exit":6,"code":"STAMP_CHANGED"}
+    },
+    {
+      "cli": ["mnea","review","show","p_one","--json"],
+      "http": {"method":"GET","path":"/api/v2/reviews/p_one","headers":{}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_one","state":"open","stamp":"s2"}}
+    },
+    {
+      "cli": ["mnea","review","decide","p_one","return","--if-seen","s2","--key","k4","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_one","headers":{"If-Match":"\"s2\"","Idempotency-Key":"k4"},"body":{"op":"return"}},
+      "expected": {"http":422,"exit":5,"code":"REASON_REQUIRED"}
+    },
+    {
+      "cli": ["mnea","review","decide","p_one","return","--comment","c1","--if-seen","s2","--key","k5","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_one","headers":{"If-Match":"\"s2\"","Idempotency-Key":"k5"},"body":{"op":"return","comments":["c1"]}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_one","state":"returned"}}
+    },
+    {
+      "cli": ["mnea","review","show","p_one","--json"],
+      "http": {"method":"GET","path":"/api/v2/reviews/p_one","headers":{}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_one","state":"returned","stamp":"s3"}}
+    },
+    {
+      "cli": ["mnea","review","replace","p_one","p_two","--if-seen","s3","--key","k6","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_one","headers":{"If-Match":"\"s3\"","Idempotency-Key":"k6"},"body":{"op":"replace","plan":"p_two"}},
+      "expected": {"http":200,"exit":0,"data":{"proposal":"q1","previous":"p_one","number":2,"version":"p_two","state":"open"}}
+    },
+    {
+      "cli": ["mnea","review","decide","p_one","accept","--if-seen","s3","--key","k7","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_one","headers":{"If-Match":"\"s3\"","Idempotency-Key":"k7"},"body":{"op":"accept"}},
+      "expected": {"http":409,"exit":6,"code":"CLOSED"}
+    },
+    {
+      "cli": ["mnea","review","show","p_two","--json"],
+      "http": {"method":"GET","path":"/api/v2/reviews/p_two","headers":{}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_two","state":"open","stamp":"s5"}}
+    },
+    {
+      "cli": ["mnea","review","decide","p_two","accept","--key","k8","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_two","headers":{"Idempotency-Key":"k8"},"body":{"op":"accept"}},
+      "expected": {"http":428,"exit":6,"code":"STAMP_REQUIRED"}
+    },
+    {
+      "cli": ["mnea","review","decide","p_two","accept","--if-seen","s5","--key","k9","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_two","headers":{"If-Match":"\"s5\"","Idempotency-Key":"k9"},"body":{"op":"accept"}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_two","state":"published","revision":"r2"}}
+    },
+    {
+      "cli": ["mnea","review","decide","p_two","accept","--if-seen","s5","--key","k9","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_two","headers":{"If-Match":"\"s5\"","Idempotency-Key":"k9"},"body":{"op":"accept"}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_two","state":"published","revision":"r2"}}
+    },
+    {
+      "cli": ["mnea","review","decide","p_two","accept","--if-seen","s5","--key","k10","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_two","headers":{"If-Match":"\"s5\"","Idempotency-Key":"k10"},"body":{"op":"accept"}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_two","state":"published","revision":"r2"}}
+    },
+    {
+      "cli": ["mnea","review","decide","p_two","reject","--if-seen","s5","--key","k11","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_two","headers":{"If-Match":"\"s5\"","Idempotency-Key":"k11"},"body":{"op":"reject"}},
+      "expected": {"http":409,"exit":6,"code":"CLOSED"}
+    },
+    {
+      "cli": ["mnea","review","comment","p_one","--text","Только на этом холсте","--target","UC-001","--if-seen","s1","--key","k2","--json"],
+      "http": {"method":"POST","path":"/api/v2/reviews/p_one","headers":{"If-Match":"\"s1\"","Idempotency-Key":"k2"},"body":{"op":"comment","target":"UC-001","text":"Только на этом холсте"}},
+      "expected": {"http":200,"exit":0,"data":{"version":"p_one","comment":"c1"}}
+    }
+  ]
+}
