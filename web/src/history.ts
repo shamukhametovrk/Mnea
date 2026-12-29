@@ -1,12 +1,13 @@
-import {query,type Proposal} from './api'
+import {query,owner,type Proposal} from './api'
 import type {EventItem,Items,Snapshot} from './model'
 import {empty,html,icon,row,Route,tabs} from './ui'
 import {comparison,changeLine,type Comparison} from './comparison'
+import {changeTabs,publishedDiscussion,type ReviewScreen} from './review'
 
 function heading(selected:'history'|'proposal',ref?:string){
   return html`<h1>${ref?'История · '+ref:'Изменения'}</h1>
-    ${!ref&&tabs([{name:'Предложенные',url:'#proposal',selected:selected==='proposal'},
-      {name:'История',url:'#history',selected:selected==='history'}])}`
+    ${!ref&&(owner()?changeTabs('history'):tabs([{name:'Предложенные',url:'#proposal',selected:selected==='proposal'},
+      {name:'История',url:'#history',selected:selected==='history'}]))}`
 }
 
 export async function timeline(page:Snapshot,r:Route){
@@ -29,14 +30,17 @@ export async function timeline(page:Snapshot,r:Route){
   ${result.data.next_cursor&&row(r.change({cursor:result.data.next_cursor}),'Ранее')}`
 }
 
-export async function differences(page:Snapshot,r:Route,saved?:{base:string;revision:string}){
+export async function differences(page:Snapshot,r:Route,saved?:{base:string;revision:string},withDiscussion?:(d:ReviewScreen)=>void){
   const ref=saved?undefined:r.get('ref')
   const from=saved?.base||r.get('from')!,to=saved?.revision||r.get('to')!
-  const result=await query<Comparison>('diff',ref?[from,to,ref]:[from,to],{},page.signal)
+  const result=await query<Comparison>('diff',ref&&ref!=='BRD'?[from,to,ref]:[from,to],{},page.signal)
   if(!result||result.revision!==to)throw Error('Bad diff')
+  if(ref==='BRD')result.data.changes=result.data.changes.filter(c=>c.id==='BRD'||c.id.startsWith('BR-'))
+  const discussion=owner()&&withDiscussion?await publishedDiscussion(page,to,from,result.data,r):undefined
+  if(discussion)withDiscussion?.(discussion)
   return html`${heading('history')}
     ${saved&&html`<p class="saved">Изменения сохранены</p>`}
-    ${comparison(result.data,from,to,r)}`
+    ${discussion?.body||comparison(result.data,from,to,r)}`
 }
 
 export async function proposed(page:Snapshot,r:Route,proposal?:Proposal){

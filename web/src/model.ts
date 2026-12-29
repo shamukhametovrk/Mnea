@@ -1,4 +1,4 @@
-import { query, type Flags } from './api'
+import { query, getV2, getV2Blob, restricted, sessionProject, type Flags } from './api'
 
 export interface Term { id:string; match:string; title:string; definition:string }
 export type Metadata = { file:string; bytes:number; sha256:string }
@@ -29,16 +29,44 @@ export interface Material {id:string;type?:string;kind?:string;title:string}
 export type ChangeAction='create'|'update'|'delete'|'restore'
 export interface ChangeSummary {
   id:string; key?:string; op:ChangeAction
+  sections?:(ChangeSummary&{title?:string})[]
   before_item?:Material|null; after_item?:Material|null
   before?:Material|null; after?:Material|null
 }
 export interface Change extends ChangeSummary {fields:(Delta<unknown>&{field:string})[];asset?:Delta<Metadata>}
 
+interface Address {project:string;version?:string;plan?:string;base?:string;revision?:string}
+
+async function asAsset(id:string,blob:Blob):Promise<Asset>{
+  const bytes=new Uint8Array(await blob.arrayBuffer())
+  try {
+    const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
+    if(!text.includes('\0'))return {id,content:text,encoding:'utf8'}
+  } catch { /* Binary originals are encoded below. */ }
+  let binary=''
+  for(let n=0;n<bytes.length;n+=32768)binary+=String.fromCharCode(...bytes.subarray(n,n+32768))
+  return {id,content:btoa(binary),encoding:'base64'}
+}
+
 export class Snapshot {
-  constructor(readonly revision:string, readonly signal:AbortSignal,readonly preview=false){}
+  constructor(readonly revision:string, readonly signal:AbortSignal,readonly preview=false,
+              readonly version?:string,readonly plan?:string){}
   async read<T>(cmd:string, args:string[]=[], flags:Flags={}) {
-    const reply=await query<T>(cmd,args,{...flags,...(this.preview?{preview:'true'}:{at:this.revision})},this.signal)
-    if(!reply || reply.revision!==this.revision) throw Error('Changed snapshot')
+    if(restricted()){
+      if(cmd!=='show'||args.length!==1)throw Error('Restricted resource')
+      const path='/items/'+encodeURIComponent(args[0])
+      const q=this.version?'?version='+encodeURIComponent(this.version):'?at='+encodeURIComponent(this.revision)
+      if(flags.asset)return await asAsset(args[0],await getV2Blob(path+'/asset'+q,this.signal)) as T
+      const data=await getV2<Items<Entry>|Entry>(path+q,this.signal)
+      return ('items' in data?data:{items:[data]}) as T
+    }
+    const target=this.preview?{preview:'true'}:this.version?{version:this.version}:this.plan?{plan:this.plan}:{at:this.revision}
+    const reply=await query<T>(cmd,args,{...flags,...target},this.signal)
+    const snapshot=(reply?.data as {snapshot?:Address}|undefined)?.snapshot
+    if(!reply||reply.revision!==this.revision||
+       snapshot&&sessionProject()&&snapshot.project!==sessionProject()||
+       this.version&&snapshot?.version!==this.version||this.plan&&snapshot?.plan!==this.plan)
+      throw Error('Changed snapshot')
     return reply.data
   }
   async entries(...ids:string[]) {

@@ -3,7 +3,7 @@ import type {Route} from './ui'
 
 export function hitLink(route:Route,hit:Hit,revision:string) {
   const p=hit.location
-  return p?route.link(hit.id,{at:route.get('preview')?undefined:revision,field:p.field,pos:[p.line,p.column,p.length].join('.')}):route.link(hit.id)
+  return p?route.link(hit.id,{at:route.get('preview')||route.get('plan')||route.get('version')?undefined:revision,field:p.field,pos:[p.line,p.column,p.length].join('.')}):route.link(hit.id)
 }
 
 // The CLI counts Unicode code points. DOM text offsets are measured in UTF-16 units.

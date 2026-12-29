@@ -1,3 +1,4 @@
+import {restricted} from './api'
 import DOMPurify from 'dompurify'
 import {marked} from 'marked'
 import type {Doc,Entry,Graph,Items,Snapshot,Term} from './model'
@@ -135,7 +136,7 @@ export async function related(d:Doc,g:Graph,route:Route,page:Snapshot){
     edge.field==='/resolved_by'||edge.field==='/withdrawn_by')
   const direct=new Set(edges.flatMap(e=>e.source===d.id?[e.target]:e.target===d.id?[e.source]:[]))
   const references=nodes.filter(n=>n.id!==basis&&direct.has(n.id))
-  if(d.kind==='container')return containerMaterials(page,route,references)
+  if(d.kind==='container'&&!restricted())return containerMaterials(page,route,references)
   return html`${basis&&html`<h2>${d.resolved_by?'Основание решения':'Причина снятия'}</h2>${row(route.link(basis),name(basis),basis,undefined,undefined,nodes.find(n=>n.id===basis)?.kind)}`}
     ${references.length>0&&html`<h2>Связанные материалы</h2>${references.map(n=>row(route.link(n.id),n.title,n.id,undefined,undefined,n.kind))}`}`
 }
@@ -150,6 +151,6 @@ export async function documentPage(page:Snapshot,route:Route){
   const group=idGroup(id)
   const [entry]=(await page.read<Items<Entry & {context:Graph}>>('show',[id],{context:'true'})).items
   const {record:d,context:graph}=entry
-  const extra=group==='TERM'?await mentions(page,route):undefined
+  const extra=group==='TERM'&&!restricted()?await mentions(page,route):undefined
   return {entry,graph,body:html`<div class="document-type">${kindBadge(d.id,d.kind)}${entry.state&&html`<small>${kinds[entry.state]}</small>`}</div>${textOf(d,route)}${extra}`}
 }

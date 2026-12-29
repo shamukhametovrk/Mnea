@@ -6,15 +6,17 @@ import {mountMockup} from './mockup'
 import {context,details} from './architecture'
 import {attachment,download} from './attachments'
 import type {Asset} from './model'
-import {query,ServerError,type Status} from './api'
+import {query,ServerError,owner,restricted,startSession,launchRequested,type Status} from './api'
 import {Snapshot,type Hit,type Items,type Term} from './model'
 import {html,icon,validId,idGroup,Route,sections,tabs,row,empty,type Markup,type Icon} from './ui'
 import {documentPage,related,addTermLinks} from './docs'
 import {timeline,differences,proposed} from './history'
 import {mountComparison} from './comparison'
+import {editorControls,editorPage,mountEditor} from './editor'
+import {changeTabs,reviewPage,reviewList,mountReview,type ReviewScreen} from './review'
 import {hitLink,highlight} from './passage'
 
-interface Screen {body:Markup; source?:string; terms?:Term[]; file?:{asset:Asset;name:string}}
+interface Screen {body:Markup; discussion?:ReviewScreen; source?:string; terms?:Term[]; file?:{asset:Asset;name:string}}
 const main=document.querySelector('main')!
 const side=document.createElement('aside')
 const notice=document.createElement('div')
@@ -32,12 +34,13 @@ const menu=side.querySelector('button')!
 const nav=side.querySelector('nav')!
 
 function selected(r:Route){
-  if(r.path==='diff'||r.path==='proposal')return 'history'
+  if(['diff','proposal','review','reviews','drafts','edit'].includes(r.path))return 'history'
   if(r.path==='BR'||idGroup(r.path)==='BR')return 'BRD'
   return idGroup(r.path)
 }
 function navigation(r:Route,current:Status){
-  const changes=r.link(current.proposal?'proposal':'history',{at:undefined})
+  if(restricted())return
+  const changes=owner()?'#reviews':r.link(current.proposal?'proposal':'history',{at:undefined})
   nav.innerHTML=html`${Object.entries(sections).map(([id,label])=>html`<a href="${id==='history'?changes:r.section(id)}" aria-current="${id===selected(r)?'page':'false'}">
     ${icon(id as Icon)}${label}${id==='QST'&&!r.get('at')&&!r.get('preview')&&current.open_questions>0&&html`<span>${current.open_questions}</span>`}</a>`)}`.value
   const logo=side.querySelector('a')!
@@ -48,14 +51,19 @@ function header(r:Route){
   const label=sections[group]
   const isDoc=validId(r.path)
   const at=r.get('at')
+  const review=r.get('review')||restricted()
+  const reviewing=review&&review!=='true'
+  const reviewLink=reviewing?html`<a class="pin" href="#review?v=${encodeURIComponent(review)}">${icon('back')} К предложению</a>`:undefined
+  if(restricted())return isDoc?html`<div class="toolbar">${reviewLink}</div>`:html``
   const back=r.path==='diff'?r.link('history',{ref:r.get('ref')}):r.path==='history'&&r.get('ref')?r.link(r.get('ref')!):undefined
   return html`<div class="toolbar">
     <div class="crumbs">${back&&html`<a href="${back}">${icon('back')} ${r.path==='diff'?'История':'К документу'}</a>`}
-    ${(r.get('preview')||r.get('review'))&&html`<a class="pin" href="#proposal">${icon('back')}${r.get('preview')?'Предложенная версия':'К предложению'}</a>`}
+    ${reviewLink}${!reviewing&&(r.get('preview')||r.get('review'))&&html`<a class="pin" href="#proposal">${icon('back')}${r.get('preview')?'Предложенная версия':'К предложению'}</a>`}
     ${isDoc&&r.path!=='BRD'&&html`<a href="${r.section(group)}">${label}</a> ${icon('next')} ${r.path}`}
     ${r.path==='BRD'&&'Описание проекта'}
     ${at&&html`<a class="pin" href="${r.change({at:undefined,cursor:undefined,field:undefined,pos:undefined})}" title="Открыть текущую редакцию">Закреплённая редакция ${icon('close')}</a>`}</div>
-    ${isDoc&&!r.get('preview')&&html`<a class="history" href="${r.link('history',{ref:r.path,at:undefined})}">${icon('clock')} История</a>`}
+    ${owner()&&editorControls(r)}
+    ${isDoc&&!r.get('preview')&&!r.get('version')&&!r.get('plan')&&html`<a class="history" href="${r.link('history',{ref:r.path,at:undefined})}">${icon('clock')} История</a>`}
   </div>`
 }
 async function results(page:Snapshot,r:Route){
@@ -76,19 +84,32 @@ async function results(page:Snapshot,r:Route){
     ${r.path==='QST'&&tabs([['open','Открытые'],['resolved','Решённые'],['withdrawn','Снятые'],['','Все']].map(([s,name])=>({name,url:r.change({state:s,cursor:undefined}),selected:s===(state||'')})))}
     ${!found.items.length&&empty(isSearch?'Совпадений нет. Попробуйте другие слова.':state==='open'?'Нет открытых вопросов.':'В этом разделе пока нет материалов.')}
     <div class="rows">${found.items.map(item=>row(hitLink(r,item,page.revision),item.title,item.id,isSearch?item.snippet:undefined,undefined,item.kind))}</div>
-    ${more&&row(r.change({at:page.preview?undefined:page.revision,cursor:more}),'Следующая страница')}`
+    ${more&&row(r.change({at:page.preview||page.version||page.plan?undefined:page.revision,cursor:more}),'Следующая страница')}`
 }
 
 async function render(page:Snapshot,r:Route,status:Status):Promise<Screen>{
+  if(r.path==='review'&&(owner()||restricted())){
+    const discussion=await reviewPage(page,r)
+    return {body:discussion.body,discussion}
+  }
+  if(restricted()&&!validId(r.path))throw new ServerError('FORBIDDEN')
+  if(owner()&&(r.path==='edit'||r.path==='drafts')){
+    return {body:html`${r.path==='drafts'&&changeTabs('drafts')}${await editorPage(page,r)}`}
+  }
+  if(owner()&&r.path==='reviews')return {body:await reviewList(page,r)}
   if(r.path==='proposal')return {body:await proposed(page,r,status.proposal)}
   if(r.path==='ARCH')return {body:await context(page,r)}
   if(r.path==='history')return {body:await timeline(page,r)}
-  if(r.path==='diff')return {body:await differences(page,r)}
+  if(r.path==='diff'){
+    let discussion:ReviewScreen|undefined
+    const body=await differences(page,r,undefined,d=>discussion=d)
+    return {body,discussion}
+  }
   if(r.path==='search'||(r.path!=='BRD'&&Object.hasOwn(sections,r.path)))return {body:await results(page,r)}
   if(!validId(r.path))return {body:html`<h1>Нет такой страницы</h1>${row(r.link('BRD'),'О проекте')}`}
   try {
     const {entry,graph,body}=await documentPage(page,r)
-    const diagram=entry.record.id.startsWith('ARCH-')?await details(page,r,entry.record):undefined
+    const diagram=!restricted()&&entry.record.id.startsWith('ARCH-')?await details(page,r,entry.record):undefined
     const attached=entry.record.file?await attachment(page,entry.record,r):undefined
     return {body:html`${body}${diagram}${attached?.block}${await related(entry.record,graph,r,page)}`,source:entry.record.body,terms:entry.terms,file:attached?.file}
   } catch(error) {
@@ -117,14 +138,17 @@ async function refresh(){
   const r=new Route()
   const key=location.href
   const pinned=r.get('at')
-  let repeat=!pinned||r.path==='proposal'||!!r.get('preview')
+  const interactive=r.path==='review'||r.path==='edit'||r.path==='diff'&&owner()
+  if(interactive&&!pending){request=undefined;return}
+  let repeat=!interactive&&!r.get('version')&&!r.get('plan')&&!restricted()&&(!pinned||r.path==='proposal'||!!r.get('preview'))
   const reviewing=selected(r)==='history'||!!r.get('preview')
   const busy=window.setTimeout(()=>{
     if(!shown||pending)main.setAttribute('aria-busy','true')
     if(reviewing&&pending&&shown!==key&&!signal.aborted)main.innerHTML=html`<div class="page">${empty('Открываем изменения…')}</div>`.value
   },260)
   try {
-    const status=await query<Status>('status',[],{},signal,pending?undefined:etag)
+    const status=restricted()?{revision:r.get('base')||pinned||'',data:{root:'',open_questions:0} as Status,etag:undefined}:
+      await query<Status>('status',[],{},signal,pending?undefined:etag)
     if(!status){
       notice.hidden=true
       return
@@ -135,7 +159,7 @@ async function refresh(){
       location.replace('#proposal')
       return
     }
-    const snap=new Snapshot(pinned||status.revision,signal,preview)
+    const snap=new Snapshot(pinned||r.get('base')||status.revision,signal,preview,r.get('version'),r.get('plan'))
     const screen=await render(snap,r,status.data)
     if(key!==location.href||signal.aborted)return
     const article=document.createElement('div')
@@ -156,7 +180,9 @@ async function refresh(){
     }
     tip.hidden=true
     main.replaceChildren(article)
+    mountEditor(main)
     mountComparison(main)
+    mountReview(main,screen.discussion,go)
     mountGraphic(main,key)
     if(screen.file){
       const {asset,name}=screen.file
@@ -178,7 +204,20 @@ async function refresh(){
   } catch(error) {
     if(!signal.aborted) {
       repeat=true
+      if(error instanceof ServerError&&(error.status===401||error.code==='SESSION_EXPIRED')){
+        sessionUnavailable()
+        repeat=false
+        return
+      }
+      if(error instanceof ServerError&&(error.code==='FORBIDDEN'||restricted()||interactive)){
+        main.innerHTML=html`<div class="page">${empty(error.code==='FORBIDDEN'?'По этой ссылке материал недоступен.':'Не удалось открыть материал. Проверьте адрес или обновите страницу.')}
+          ${restricted()?row('#review?v='+encodeURIComponent(restricted()!),'К предложению'):row('#BRD','О проекте')}</div>`.value
+        main.setAttribute('aria-busy','false')
+        repeat=false
+        return
+      }
       if(error instanceof ServerError&&error.code==='REVIEW_CLOSED'){
+
         main.innerHTML=html`<div class="page">${empty('Ссылка больше не действует. Запросите новую в чате.')}</div>`.value
         main.setAttribute('aria-busy','false')
         notice.hidden=true
@@ -257,12 +296,30 @@ for(const name of ['mouseover','focusin'])main.addEventListener(name,showDefinit
 for(const name of ['mouseout','focusout','hashchange','scroll','resize'])window.addEventListener(name,()=>tip.hidden=true)
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){toggleMenu(false);tip.hidden=true}
-  if(e.key==='/'&&e.target!==input&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();input.focus()}
+  if(e.key==='/'&&!restricted()&&!(e.target instanceof HTMLElement&&e.target.closest('input,textarea,select,[contenteditable]'))&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();input.focus()}
 })
 matchMedia('(max-width: 1079px)').addEventListener('change',()=>{
   if(selected(new Route())==='ARCH'){pending=true;resume()}
 })
-window.addEventListener('hashchange',go)
-document.addEventListener('visibilitychange',resume)
-window.addEventListener('online',resume)
-go()
+function sessionUnavailable(){
+  side.hidden=true
+  document.body.classList.add('review-only')
+  main.setAttribute('aria-busy','false')
+  main.innerHTML=html`<div class="page"><h1>Ссылка больше не действует</h1>
+    <p>Откройте рабочую область заново или попросите в чате новую ссылку на эту версию.</p></div>`.value
+  notice.hidden=true
+}
+
+async function begin(){
+  try {await startSession()}
+  catch {sessionUnavailable();return}
+  if(restricted()){
+    side.hidden=true
+    document.body.classList.add('review-only')
+  }
+  window.addEventListener('hashchange',()=>launchRequested()?location.reload():go())
+  document.addEventListener('visibilitychange',resume)
+  window.addEventListener('online',resume)
+  go()
+}
+void begin()

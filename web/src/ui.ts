@@ -56,8 +56,11 @@ export class Route {
   get(key:string) {return this.params.get(key)||undefined}
   link(path:string,flags:Flags={}) {
     const params=new URLSearchParams()
-    const preview=!['history','diff','proposal'].includes(path)&&!flags.at?this.get('preview'):undefined
-    for(const [k,v] of Object.entries({at:this.get('at'),preview,...flags})) if(v) params.set(k,v)
+    const keep=!['history','diff','proposal','review','reviews','edit','drafts'].includes(path)
+    const address=keep&&!flags.at&&!flags.version&&!flags.plan?
+      {at:this.get('at'),preview:this.get('preview'),version:this.get('version'),plan:this.get('plan'),base:this.get('base')}:{}
+    const review=keep?this.get('review'):undefined
+    for(const [k,v] of Object.entries({...address,review,...flags}))if(v)params.set(k,v)
     return '#'+path+(params.size?'?'+params.toString():'')
   }
   change(flags:Flags={}) {return this.link(this.path,{...Object.fromEntries(this.params),...flags})}

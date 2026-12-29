@@ -18,6 +18,8 @@ export interface Options {
   version?:string
   plan?:string
   beforeVersion?:string
+  beforeBase?:string
+  base?:string
   onChange?:(c:Change)=>Markup|undefined
   comments?:ReadonlySet<string>
   restore?:boolean
@@ -175,17 +177,18 @@ export function comparison(data:Comparison,from:string,to:string|undefined,r:Rou
     operations.add(op)
     const original=op!=='restore'&&op!=='create'
     const key=change.key||id
-    const before=opts.beforeVersion?{version:opts.beforeVersion}:{at:from}
-    const after=to?{at:to}:opts.version?{version:opts.version}:opts.plan?{plan:opts.plan}:{preview:'true'}
+    const before=opts.beforeVersion?{version:opts.beforeVersion,base:opts.beforeBase}:{at:from}
+    const after=to?{at:to}:opts.version?{version:opts.version,base:opts.base||from}:opts.plan?{plan:opts.plan,base:from}:{preview:'true'}
     const back=opts.version?{review:opts.version}:to||opts.plan?{}:{review:'true'}
     const group=groups.get(current.key)||[]
     group.push(html`<details class="difference" data-key="${key}" data-kinds="${current.key} ${was?.key||''}" data-op="${op}" data-comments="${!!opts.comments?.has(key)}" ${items.length===1?'open':''}>
       <summary class="change-line">${changeLine(change,data.titles)}${icon('next')}</summary>
       <div class="difference-body">
         <div class="actions">
-          ${original&&html`<a href="${r.link(id,{...before,...back})}">Открыть до изменения</a>`}
-          ${op!=='delete'&&html`<a href="${r.link(id,{...after,...back})}">Открыть после изменения</a>`}
+          ${original&&html`<a href="${r.link(change.before_item?.id||id,{...before,...back})}">Открыть до изменения</a>`}
+          ${op!=='delete'&&html`<a href="${r.link(change.after_item?.id||id,{...after,...back})}">Открыть после изменения</a>`}
           ${opts.restore&&op==='delete'&&html`<a href="${r.link('edit',{restore:id,from})}">Восстановить</a>`}
+          ${opts.restore&&change.sections?.filter(s=>s.op==='delete').map(s=>html`<a href="${r.link('edit',{restore:s.id,from})}">Восстановить раздел «${s.before_item?.title||s.id}»</a>`)}
         </div>
         ${changedFields(change,data,!!to)}
         ${opts.onChange?.(change)}
