@@ -253,7 +253,22 @@ func printHuman(r *request, out M) {
 		}
 	case "find":
 		for _, v := range data["items"].([]M) {
-			fmt.Printf("%s  %s\n%s\n", v["id"], v["title"], v["snippet"])
+			fmt.Printf("%s  %s\n", v["id"], v["title"])
+			if loc := obj(v["location"]); loc != nil {
+				label := str(loc["file"])
+				if label == "" {
+					label = str(loc["field"])
+				}
+				fmt.Printf("%s:%d:%d", label, loc["line"], loc["column"])
+				if section := str(loc["section"]); section != "" {
+					fmt.Print("  ", section)
+				}
+				if v["more_matches"] == true {
+					fmt.Print("  (есть другие совпадения)")
+				}
+				fmt.Println()
+			}
+			fmt.Println(v["snippet"])
 		}
 		return
 	}

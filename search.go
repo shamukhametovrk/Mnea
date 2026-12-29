@@ -264,85 +264,66 @@ func (r *request) fts(query [][]string) map[string]bool {
 	must(rows.Err())
 	return found
 }
-func rank(q string, query [][]string, id string, d *doc) (int, string, string) {
-	title := d.title()
-	if q == "" {
-		return 1, "list", snippet(d.content(), 0, 0)
-	}
-	if strings.EqualFold(id, q) {
-		return 1000000, "id", title
-	}
-	body := d.content()
-	asset := ""
-	if isText(d.asset) {
-		asset = string(d.asset)
-	}
+
+// Keep the document score independent of the best passage within it.
+func scoreDocument(query [][]string, weights map[string]int) int {
 	score := 0
-	reason := ""
-	example := ""
-	best := 0
-	wanted := map[string]bool{}
 	for _, group := range query {
-		for _, t := range group {
-			wanted[t] = true
+		best := weights[group[0]]
+		for _, t := range group[1:] {
+			best = max(best, weights[t]*3/5)
+		}
+		score += best
+	}
+	return score
+}
+
+func (q *searchQuery) rank(id string, d *doc) (int, M) {
+	title := d.title()
+	item := M{"id": id, "title": title}
+	if q.raw == "" {
+		item["reason"], item["snippet"] = "list", snippet(d.content(), 0, 0)
+		return 1, item
+	}
+	if strings.EqualFold(id, q.raw) {
+		item["reason"], item["snippet"] = "id", title
+		return 1000000, item
+	}
+	m := matchSet{query: q, weights: map[string]int{}}
+	values(d.fields, "", func(field, value string) {
+		switch {
+		case field == "/title" || field == "/question":
+			m.scan(field, value, "title", 12, false)
+		case strings.HasPrefix(field, "/aliases/"):
+			m.scan(field, value, "term", 13, false)
+		default:
+			m.scan(field, value, "text", 7, field == "/body")
+		}
+	})
+	if isText(d.asset) {
+		name := strings.ToLower(str(d.fields["file"]))
+		m.scan("/asset", string(d.asset), "asset", 6, strings.HasSuffix(name, ".md") || strings.HasSuffix(name, ".markdown"))
+	}
+	// BRD has a computed title. Its navigable text lives in /body.
+	if typ(id) == "BRD" {
+		for _, t := range tokens(title) {
+			m.weights[t] = max(m.weights[t], 12)
 		}
 	}
-	signals := map[string]struct {
-		value, source string
-		weight        int
-	}{}
-	add := func(text, source string, weight int) {
-		for _, p := range word.FindAllStringIndex(text, -1) {
-			w := stem(text[p[0]:p[1]])
-			if wanted[w] && signals[w].weight < weight {
-				signals[w] = struct {
-					value, source string
-					weight        int
-				}{snippet(text, p[0], p[1]), source, weight}
-			}
-		}
-	}
-	add(title, "title", 12)
-	add(body, "text", 7)
-	add(asset, "asset", 6)
-	if typ(id) == "TERM" {
-		for _, alias := range arr(d.fields["aliases"]) {
-			add(str(alias), "term", 13)
-		}
-	}
-	for _, group := range query {
-		hit := 0
-		kind, context := "", ""
-		for i, t := range group {
-			v := signals[t]
-			points := v.weight
-			src := v.source
-			if i != 0 {
-				points = points * 3 / 5
-				src = "term"
-			}
-			if points > hit {
-				hit = points
-				kind = src
-				context = v.value
-			}
-		}
-		score += hit
-		if hit > best {
-			reason = kind
-			example = context
-			best = hit
-		}
-	}
-	if score > 0 && strings.Contains(strings.ToLower(title), strings.ToLower(q)) {
+	score := scoreDocument(q.groups, m.weights)
+	if score > 0 && strings.Contains(strings.ToLower(title), strings.ToLower(q.raw)) {
 		score += 40
 	}
-	return score, reason, example
+	if score > 0 {
+		m.fill(item, str(d.fields["file"]))
+	}
+	return score, item
 }
 func (r *request) find(q string, s snapshot) []M {
 	q = strings.TrimSpace(q)
 	accept := r.filters()
 	groups := s.expand(q)
+	query := newSearchQuery(q, groups)
 	available := r.fts(groups)
 	items := []M{}
 	scores := map[string]int{}
@@ -351,12 +332,12 @@ func (r *request) find(q string, s snapshot) []M {
 		if !accept(id, d) || available != nil && !available[id] && !strings.EqualFold(id, q) {
 			continue
 		}
-		score, reason, snip := rank(q, groups, id, d)
+		score, item := query.rank(id, d)
 		if score == 0 {
 			continue
 		}
 		scores[id] = score
-		items = append(items, M{"id": id, "title": d.title(), "snippet": snip, "reason": reason})
+		items = append(items, item)
 	}
 	slices.SortStableFunc(items, func(a, b M) int { return scores[str(b["id"])] - scores[str(a["id"])] })
 	return items

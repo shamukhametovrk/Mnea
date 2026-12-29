@@ -161,7 +161,20 @@
         "id": {"$ref": "#/definitions/address"},
         "title": {"type": "string","pattern": "\\S"},
         "reason": {"type": "string","enum": ["id","title","text","term","asset","list","related"]},
-        "snippet": {"type": "string"}
+        "snippet": {"type": "string"},
+        "more_matches": {"type": "boolean"},
+        "location": {
+          "type": "object",
+          "properties": {
+            "field": {"type": "string","pattern": "^/"},
+            "line": {"type": "integer","minimum": 1},
+            "column": {"type": "integer","minimum": 1},
+            "length": {"type": "integer","minimum": 1},
+            "file": {"type": "string"},
+            "section": {"type": "string"}
+          },
+          "required": ["field","line","column","length"]
+        }
       },
       "required": ["id","title","reason","snippet"],
       "additionalProperties": true
