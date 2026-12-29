@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"github.com/gofrs/flock"
+	"math/big"
 	_ "modernc.org/sqlite"
 	"net/url"
 	"os"
@@ -134,6 +135,14 @@ func (r *request) verify(pending bool) (original, expected string) {
 		r.warn("TEMPLATE_CHANGED", "Шаблон инструкций в этой версии отличается от сохранённого.")
 	}
 	r.templateHash = hash
+	var alg, seq, head int
+	err := r.tx.QueryRow("SELECT algorithm,seq,(SELECT max(seq) FROM revisions) FROM index_state WHERE singleton=1").Scan(&alg, &seq, &head)
+	if err != nil || seq != head {
+		conflict("Индекс не соответствует редакции. Проверьте резервную копию.")
+	}
+	if alg != 1 {
+		fail(3, "VERSION_MISMATCH", "Неподдерживаемая версия индекса.")
+	}
 	return
 }
 func (r *request) selectRev(rev string) {
@@ -318,8 +327,13 @@ func (r *request) status() M {
 	if state != "ok" {
 		r.warn("INSTRUCTIONS", "Проверьте блок инструкций в AGENTS.md.")
 	}
-	var count, br int
+	var count int
 	must(r.tx.QueryRow("SELECT count(*) FROM indexed_items WHERE state='open'").Scan(&count))
-	must(r.tx.QueryRow("SELECT coalesce(max(CAST(substr(id,4) AS INTEGER)),0) FROM identities WHERE id LIKE 'BR-%'").Scan(&br))
-	return M{"root": r.root, "instructions": state, "open_questions": count, "next_br": fmt.Sprintf("BR-%03d", br+1)}
+	var br string
+	must(r.tx.QueryRow("SELECT coalesce((SELECT substr(id,4) FROM identities WHERE id LIKE 'BR-%' ORDER BY length(id) DESC,id DESC LIMIT 1),'0')").Scan(&br))
+	n, valid := new(big.Int).SetString(br, 10)
+	if !valid {
+		invalid("Некорректный ID бизнес-требования")
+	}
+	return M{"root": r.root, "instructions": state, "open_questions": count, "next_br": fmt.Sprintf("BR-%03d", n.Add(n, big.NewInt(1)))}
 }

@@ -16,7 +16,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
 func invalid(msg string) { fail(5, "INVALID_RECORD", msg) }
@@ -51,6 +50,16 @@ func headings(b []byte, fn func(int, int, int, string)) {
 		seg := h.Lines().At(0)
 		start := bytes.LastIndexByte(b[:seg.Start], '\n') + 1
 		end := bytes.IndexByte(b[seg.Start:], '\n') + seg.Start + 1
+		if !bytes.HasPrefix(bytes.TrimSpace(b[start:seg.Start]), []byte("#")) && end > seg.Start {
+			underline := h.Lines().At(h.Lines().Len() - 1).Stop
+			if underline < len(b) && b[underline] == '\n' {
+				underline++
+			}
+			end = bytes.IndexByte(b[underline:], '\n') + underline + 1
+			if end <= underline {
+				end = len(b)
+			}
+		}
 		if end <= seg.Start {
 			end = len(b)
 		}
@@ -142,6 +151,11 @@ func (s snapshot) edges() []M {
 func (r *request) check(s snapshot) M {
 	problems := []M{}
 	paths := map[string]string{}
+	for id := range s {
+		if typ(id) != "BR" {
+			paths[strings.ToLower(docPath(id))] = id
+		}
+	}
 	for _, id := range keys(s) {
 		d := s[id]
 		m := d.fields
@@ -155,7 +169,7 @@ func (r *request) check(s snapshot) M {
 			bad("INVALID_RECORD", "/id", "Неверный адрес")
 		}
 		if e := validate(typ(id), m); e != nil {
-			bad("INVALID_RECORD", "/", fmt.Sprint(e))
+			bad("INVALID_RECORD", schemaPath(e), fmt.Sprint(e))
 			continue
 		}
 		if typ(id) == "UC" {
@@ -183,9 +197,10 @@ func (r *request) check(s snapshot) M {
 		}
 		if file := str(m["file"]); file != "" {
 			p := strings.ToLower(strings.ReplaceAll(file, "\\", "/"))
-			if !filepath.IsLocal(p) || strings.ContainsAny(p, ":\x00") || path.Clean(p) != p || p == "." || strings.HasPrefix(p, "../") || slices.ContainsFunc(strings.Split(p, "/"), func(seg string) bool { return strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") }) {
+			if !filepath.IsLocal(p) || strings.ContainsAny(p, ":?*\x00<>|\"") || strings.ContainsAny(p, "\r\n\t") || path.Clean(p) != p || p == "." || strings.HasPrefix(p, "../") || slices.ContainsFunc(strings.Split(p, "/"), func(seg string) bool { return strings.HasSuffix(seg, ".") || strings.HasSuffix(seg, " ") }) {
 				bad("INVALID_ASSET", "/file", "Укажите относительный путь без выхода из документации.")
 			}
+			p = strings.ToLower(str(assetPath(id, d)))
 			for other, ref := range paths {
 				if other == p || strings.HasPrefix(p, other+"/") || strings.HasPrefix(other, p+"/") {
 					bad("INVALID_ASSET", "/file", "Путь занят "+ref)
@@ -199,7 +214,7 @@ func (r *request) check(s snapshot) M {
 				ext := path.Ext(p)
 				if m["kind"] == "other" {
 					r.warn("UNKNOWN_FORMAT", "Доступен оригинал "+id)
-				} else if !utf8.Valid(d.asset) || len(bytes.TrimSpace(d.asset)) == 0 {
+				} else if !isText(d.asset) || len(bytes.TrimSpace(d.asset)) == 0 {
 					bad("INVALID_ASSET", "/file", "Ожидается текстовый материал UTF-8.")
 				} else if m["kind"] == "openapi" || m["kind"] == "asyncapi" {
 					var api M
@@ -210,6 +225,11 @@ func (r *request) check(s snapshot) M {
 			}
 		} else if d.asset != nil {
 			bad("INVALID_ASSET", "/file", "Не задан путь для вложения.")
+		}
+	}
+	for _, m := range s.mentions() {
+		if m.term == "" {
+			r.issues = append(r.issues, M{"severity": "warning", "code": "AMBIGUOUS_TERM", "message": "Уточните значение «" + m.match + "»", "id": m.source, "field": m.field})
 		}
 	}
 	edges := s.edges()

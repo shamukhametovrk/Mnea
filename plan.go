@@ -22,6 +22,9 @@ func strict(n *yaml.Node) {
 	if n.Anchor != "" || n.Alias != nil || n.Style&yaml.TaggedStyle != 0 || n.Tag == "!!merge" {
 		badInput("Теги, ссылки и якоря YAML запрещены.")
 	}
+	if n.Tag == "!!timestamp" {
+		n.Tag = "!!str"
+	}
 	if n.Kind == yaml.MappingNode {
 		seen := map[string]bool{}
 		for i := 0; i < len(n.Content); i += 2 {
@@ -58,25 +61,34 @@ func readInput(file string) *input {
 	if !utf8.Valid(b) || strings.EqualFold(filepath.Ext(file), ".json") && !json.Valid(b) {
 		badInput("Ожидается JSON или YAML в UTF-8.")
 	}
-	var n yaml.Node
-	parser := yaml.NewDecoder(bytes.NewReader(b))
-	if e = parser.Decode(&n); e != nil {
-		badInput(e.Error())
-	}
-	if parser.Decode(new(yaml.Node)) != io.EOF {
-		badInput("Нужен один документ.")
-	}
-	strict(&n)
 	var m M
-	if e = n.Decode(&m); e != nil {
-		badInput(e.Error())
+	if json.Valid(b) {
+		decoder := json.NewDecoder(bytes.NewReader(b))
+		decoder.UseNumber()
+		readJSONTokens(decoder)
+		if e = json.Unmarshal(b, &m); e != nil {
+			badInput(e.Error())
+		}
+	} else {
+		var n yaml.Node
+		parser := yaml.NewDecoder(bytes.NewReader(b))
+		if e = parser.Decode(&n); e != nil {
+			badInput(e.Error())
+		}
+		if parser.Decode(new(yaml.Node)) != io.EOF {
+			badInput("Нужен один документ.")
+		}
+		strict(&n)
+		if e = n.Decode(&m); e != nil {
+			badInput(e.Error())
+		}
+		// Normalize numeric values for the Draft 7 validator.
+		buf, e := json.Marshal(m)
+		if e != nil {
+			badInput(e.Error())
+		}
+		must(json.Unmarshal(buf, &m))
 	}
-	// Normalize numeric values for the Draft 7 validator.
-	buf, e := json.Marshal(m)
-	if e != nil {
-		badInput(e.Error())
-	}
-	must(json.Unmarshal(buf, &m))
 	if e = validate("change", m); e != nil {
 		badInput(e.Error())
 	}
@@ -124,6 +136,19 @@ func stale() {
 	fail(6, "STALE_BASE", "Редакция изменилась. Прочитайте материалы и согласуйте новый план.")
 }
 func (r *request) prepare() M {
+	indices := map[string]int{}
+	defer func() {
+		if x := recover(); x != nil {
+			if err, ok := x.(failure); ok {
+				for _, v := range err.issues {
+					if i, found := indices[str(v["id"])]; found {
+						v["index"] = i
+					}
+				}
+			}
+			panic(x)
+		}
+	}()
 	in := r.input
 	if in.base != r.rev {
 		stale()
@@ -157,6 +182,7 @@ func (r *request) prepare() M {
 			badInput("Несколько операций над " + id)
 		}
 		order = append(order, id)
+		indices[id] = i
 		ops[id] = action
 	}
 	for i, v := range in.ops {
@@ -193,20 +219,20 @@ func (r *request) prepare() M {
 				badInput("Одно поле в set и unset: " + field)
 			}
 			if allowed[field] == nil {
-				invalid("Поле " + field + " не относится к " + id)
+				fieldFailure(id, "/"+field, "")
 			}
 			delete(m, field)
 		}
 		for k, val := range set {
 			if allowed[k] == nil {
-				invalid("Поле " + k + " не относится к " + id)
+				fieldFailure(id, "/"+k, "")
 			}
 			m[k] = val
 		}
 		references(set, func(field, t string) string {
 			if strings.HasPrefix(t, "@") {
 				if named[t] == "" {
-					fail(5, "BROKEN_REF", "Неизвестное имя "+t)
+					fieldFailure(id, field, t)
 				}
 				return named[t]
 			}
@@ -291,7 +317,7 @@ func (r *request) prepare() M {
 			continue
 		}
 		if d := after[id]; d != nil {
-			run(tx, "INSERT INTO planned_files VALUES(?,?,?,?,?,?,?)", plan, id, ops[id], docPath(id), d.raw, d.fields["file"], d.asset)
+			run(tx, "INSERT INTO planned_files VALUES(?,?,?,?,?,?,?)", plan, id, ops[id], docPath(id), d.raw, assetPath(id, d), d.asset)
 		} else {
 			run(tx, "INSERT INTO planned_files(plan_id,id,op) VALUES(?,?,'delete')", plan, id)
 		}
@@ -406,7 +432,7 @@ func (r *request) publish(plan string) M {
 		if d.asset != nil {
 			ah = blob(d.asset)
 		}
-		run(tx, "INSERT INTO versions VALUES(?,?,NULL,?,?,?,?)", id, seq, docPath(id), blob(d.raw), d.fields["file"], ah)
+		run(tx, "INSERT INTO versions VALUES(?,?,NULL,?,?,?,?)", id, seq, docPath(id), blob(d.raw), assetPath(id, d), ah)
 	}
 	r.seq = seq
 	r.rev = rev

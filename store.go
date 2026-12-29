@@ -5,7 +5,6 @@ import (
 	"go.yaml.in/yaml/v3"
 	"slices"
 	"strings"
-	"unicode/utf8"
 )
 
 type doc struct {
@@ -90,6 +89,10 @@ func (r *request) show(s snapshot) M {
 		panic(failure{4, missing})
 	}
 	items := []M{}
+	var mentions []mention
+	if !r.has("asset") {
+		mentions = s.mentions()
+	}
 	for _, id := range r.args {
 		d := s[id]
 		if r.has("asset") {
@@ -97,7 +100,7 @@ func (r *request) show(s snapshot) M {
 				fail(4, "NO_ASSET", "Нет локального вложения.")
 			}
 			enc, content := "utf8", string(d.asset)
-			if !utf8.Valid(d.asset) {
+			if !isText(d.asset) {
 				enc = "base64"
 				content = base64.StdEncoding.EncodeToString(d.asset)
 			}
@@ -110,7 +113,7 @@ func (r *request) show(s snapshot) M {
 		if a := d.info(); a != nil {
 			entry["asset"] = a
 		}
-		s.addTerms(id, entry)
+		s.addTerms(id, entry, mentions)
 		items = append(items, entry)
 	}
 	return M{"items": items}

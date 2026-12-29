@@ -32,10 +32,16 @@ type mention struct {
 }
 
 func snippet(body string, start, end int) string {
-	a := []rune(body[:start])
-	b := []rune(body[end:])
-	match := []rune(body[start:end])
-	return strings.Join(strings.Fields(string(a[max(0, len(a)-60):])+string(match[:min(100, len(match))])+string(b[:min(110, len(b))])), " ")
+	left, right := start, end
+	for i := 0; left > 0 && i < 60; i++ {
+		_, size := utf8.DecodeLastRuneInString(body[:left])
+		left -= size
+	}
+	for i := 0; right < len(body) && i < 110; i++ {
+		_, size := utf8.DecodeRuneInString(body[right:])
+		right += size
+	}
+	return strings.Join(strings.Fields(body[left:right]), " ")
 }
 func (s snapshot) terms() []phrase {
 	list := []phrase{}
@@ -74,24 +80,31 @@ func (s snapshot) mentions() []mention {
 						continue
 					}
 					a, b := positions[i][0], positions[end-1][1]
-					out = append(out, mention{t.id, id, field, body[a:b], snippet(body, a, b), a, b})
+					chosen := t.id
+					for _, alt := range terms {
+						if alt.id != id && t.id != alt.id && slices.Equal(alt.words, t.words) {
+							chosen = ""
+							break
+						}
+					}
+					out = append(out, mention{chosen, id, field, body[a:b], snippet(body, a, b), a, b})
 					i = end - 1
 					break
 				}
 			}
 		}
 		values(s[id].fields, "", scan)
-		if utf8.Valid(s[id].asset) {
+		if isText(s[id].asset) {
 			scan("/asset", string(s[id].asset))
 		}
 	}
 	return out
 }
-func (s snapshot) addTerms(id string, item M) {
+func (s snapshot) addTerms(id string, item M, mentions []mention) {
 	terms := []M{}
 	seen := map[string]bool{}
-	for _, m := range s.mentions() {
-		if m.source == id && !seen[m.term+m.match] {
+	for _, m := range mentions {
+		if m.term != "" && m.source == id && !seen[m.term+m.match] {
 			d := s[m.term]
 			terms = append(terms, M{"id": m.term, "title": d.title(), "definition": d.fields["definition"], "match": m.match})
 			seen[m.term+m.match] = true
@@ -112,7 +125,7 @@ func (r *request) index(s snapshot) {
 		}
 		run(tx, "INSERT INTO indexed_items VALUES(?,?,?,?,?,?)", i+1, id, owner, typ(id), d.fields["kind"], nullable(d.state()))
 		attachment := ""
-		if utf8.Valid(d.asset) {
+		if isText(d.asset) {
 			attachment = string(d.asset)
 		}
 		run(tx, "INSERT INTO search(rowid,id,title,body,aliases,attachment) VALUES(?,?,?,?,?,?)", i+1, id, d.title(), d.content(), strings.Join(tokens(d.content()+" "+attachment), " "), attachment)
@@ -121,6 +134,9 @@ func (r *request) index(s snapshot) {
 		run(tx, "INSERT INTO edges VALUES(?,?,?)", e["source"], e["field"], e["target"])
 	}
 	for _, m := range s.mentions() {
+		if m.term == "" {
+			continue
+		}
 		run(tx, "INSERT OR IGNORE INTO mentions VALUES(?,?,?,?,?)", m.term, m.source, m.field, m.start, m.end)
 	}
 	run(tx, "UPDATE index_state SET seq=?,algorithm=1 WHERE singleton=1", r.seq)
@@ -134,7 +150,7 @@ var families = func() map[string][]string {
 		"двигать передвинуть переместить перетаскивать перетаскивание перемещение сдвинуть сдвиг перестановка передвигать двигаться подвинуть перемещать",
 		"вчера вчерашний прошлый прошедший старый предыдущий",
 		"скрыть скрытый спрятанный перекрытая перекрыть перекрывает закрывает закрытый перекрывают нижний",
-		"запись заметка листок карточка карточки карточек",
+		"карточка карточки карточек", "запись заметка",
 		"расположение местоположение положение позиция координаты",
 		"копия копий копировать копирует копирование дубликат дублирование удвоится",
 		"два двух обе несколько одновременно параллельно",
@@ -258,13 +274,19 @@ func rank(q string, query [][]string, id string, d *doc) (int, string, string) {
 	}
 	body := d.content()
 	asset := ""
-	if utf8.Valid(d.asset) {
+	if isText(d.asset) {
 		asset = string(d.asset)
 	}
 	score := 0
 	reason := ""
 	example := ""
 	best := 0
+	wanted := map[string]bool{}
+	for _, group := range query {
+		for _, t := range group {
+			wanted[t] = true
+		}
+	}
 	signals := map[string]struct {
 		value, source string
 		weight        int
@@ -272,7 +294,7 @@ func rank(q string, query [][]string, id string, d *doc) (int, string, string) {
 	add := func(text, source string, weight int) {
 		for _, p := range word.FindAllStringIndex(text, -1) {
 			w := stem(text[p[0]:p[1]])
-			if signals[w].weight < weight {
+			if wanted[w] && signals[w].weight < weight {
 				signals[w] = struct {
 					value, source string
 					weight        int

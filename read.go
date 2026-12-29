@@ -117,7 +117,9 @@ func (r *request) page() M {
 	for _, k := range []string{"root", "cursor", "json"} {
 		delete(opts, k)
 	}
-	signature := digest(asJSON([]any{r.cmd, r.args, opts, r.root}))
+	var projectID string
+	must(r.tx.QueryRow("SELECT project_id FROM project WHERE singleton=1").Scan(&projectID))
+	signature := digest(asJSON([]any{r.cmd, r.args, opts, projectID, 1}))
 	offset := 0
 	if r.has("cursor") {
 		raw, err := base64.RawURLEncoding.DecodeString(r.flag("cursor"))

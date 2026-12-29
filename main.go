@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 type M = map[string]any
 type request struct {
@@ -217,6 +217,32 @@ func printHuman(r *request, out M) {
 	switch r.cmd {
 	case "schema":
 		data = obj(data["schema"])
+	case "diff":
+		for _, c := range data["changes"].([]M) {
+			fmt.Println(c["id"])
+			for _, field := range c["fields"].([]M) {
+				fmt.Println("  " + str(field["field"]))
+				for _, side := range []string{"before", "after"} {
+					if value, ok := field[side]; ok {
+						prefix := "- "
+						if side == "after" {
+							prefix = "+ "
+						}
+						s, ok := value.(string)
+						if !ok {
+							s = string(asJSON(value))
+						}
+						for _, line := range strings.Split(s, "\n") {
+							fmt.Println(prefix + line)
+						}
+					}
+				}
+			}
+			if c["asset"] != nil {
+				fmt.Println("  Вложение", string(asJSON(c["asset"])))
+			}
+		}
+		return
 	case "view":
 		fmt.Println(data["url"])
 		return

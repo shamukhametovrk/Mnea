@@ -12,6 +12,22 @@ import (
 var resources embed.FS
 var schemaCache sync.Map
 
+func schemaPath(e error) string {
+	var longest []string
+	var walk func(*js.ValidationError)
+	walk = func(v *js.ValidationError) {
+		if len(v.InstanceLocation) > len(longest) {
+			longest = v.InstanceLocation
+		}
+		for _, c := range v.Causes {
+			walk(c)
+		}
+	}
+	if v, ok := e.(*js.ValidationError); ok {
+		walk(v)
+	}
+	return "/" + strings.Join(longest, "/")
+}
 func schema(name string) M {
 	if x, ok := schemaCache.Load(name); ok {
 		return x.(M)
