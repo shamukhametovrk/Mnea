@@ -14,9 +14,9 @@ aside{position:fixed;inset:0 auto 0 0;overflow:auto;width:var(--rail);padding:38
 .logo::after{content:".";color:var(--accent)}
 .logo:hover{text-decoration:none;color:var(--accent)}
 .menu{display:none}
-form label{position:relative;display:flex;align-items:center;margin-bottom:23px}
-form .icon{position:absolute;left:12px;pointer-events:none;color:var(--muted)}
-input{width:100%;padding-left:40px}
+aside form label{position:relative;display:flex;align-items:center;margin-bottom:23px}
+aside form .icon{position:absolute;left:12px;pointer-events:none;color:var(--muted)}
+aside input{width:100%;padding-left:40px}
 input::placeholder{color:var(--placeholder)}
 aside nav{display:flex;flex-direction:column;gap:3px}
 aside nav>a{display:flex;align-items:center;padding:10px 12px;gap:12px;color:var(--muted);font-size:15px;font-weight:500;border-radius:var(--radius-control)}
@@ -68,11 +68,25 @@ select{color:var(--text);text-overflow:ellipsis;max-width:100%}
 .row{display:flex;align-items:center;gap:16px;padding:16px 12px;margin:0 -12px;min-height:48px;color:var(--text);border-radius:var(--radius)}
 .row + .row{border-top:1px solid var(--control)}
 .row:hover{background:var(--row-hover)}
-.row>span{flex:1;min-width:0}
+.row>.row-text{flex:1;min-width:0}
+.material{display:inline-flex;align-items:center;gap:8px;font-size:13px;line-height:1.4;font-weight:600;color:var(--muted);min-width:0}
+.material .icon{width:17px;height:17px}
+.material-REQ{color:#a9ccff}
+.material-BRD,.material-BR,.material-BRL{color:#edc492}
+.material-ARCH{color:#89d9ed}
+.material-UC{color:#cfb9ff}
+.material-QST{color:#f9df89}
+.material-ART{color:#eab0e9}
+.material-TERM{color:#bbc7ff}
+.material-SRC{color:#d5c7bd}
+.material-GUIDE{color:#9bd6d7}
+.row>.material{flex:0 0 167px}
+.document-type{display:flex;align-items:center;gap:14px;margin:0 0 10px}
+.item-id{user-select:all;white-space:nowrap}
 .row strong{font-size:16px;font-weight:600}
 .row small{display:inline-block;margin-right:14px;letter-spacing:.01em;font-size:13px;font-variant-numeric:tabular-nums}
-.row svg{color:var(--muted)}
-.row:hover svg{color:var(--accent)}
+.row>svg{color:var(--muted)}
+.row:hover>svg{color:var(--accent)}
 .snippet{display:block;color:var(--muted);font-weight:400;line-height:1.48;font-size:15px;margin-top:4px}
 .event{border-bottom:1px solid var(--line);padding:26px 0}
 .event:last-child{border-bottom:0}
@@ -104,7 +118,7 @@ a.term:hover{color:var(--accent)}
   .menu{display:flex;grid-area:1/3;background:none;border:0;padding:0}
   .menu>svg{width:22px;height:22px}
   aside form{grid-area:1/2}
-  form label{margin:0}
+  aside form label{margin:0}
   input{font-size:16px}
   aside nav{grid-column:1/-1;display:none}
   aside.open nav{display:flex}
@@ -118,6 +132,11 @@ a.term:hover{color:var(--accent)}
   .criteria{display:block}
   dd+dt{margin-top:10px}
   .row small{display:block}
+  .row:has(.material){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px}
+  .row>.row-text{grid-column:1/-1}
+  .row:has(.material)>svg{display:none}
+  .row>.material{grid-area:1/1}
+  .row>.item-id{grid-area:1/2;font-size:12px;margin:0}
   .row strong{font-size:15px}
   .row{padding:12px 10px;margin:0 -10px}
   .tabs{gap:4px}

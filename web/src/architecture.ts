@@ -57,9 +57,9 @@ export async function context(page:Snapshot,r:Route){
     {name:'Все элементы',url:r.change({mode:'list'}),selected:list},
   ])}
   ${list||!central
-    ?all.map(d=>row(r.link(d.id),d.title!,d.id,d.description,kinds[d.kind!]))
+    ?all.map(d=>row(r.link(d.id),d.title!,d.id,d.description,undefined,d.kind))
     :html`${visual(nodes,selected,r,undefined,central.id)}
-      ${others.length>0&&html`<h2>Другие системы</h2>${others.map(s=>row(r.link('ARCH',{system:s.id}),s.title!,s.id))}`}`}`
+      ${others.length>0&&html`<h2>Другие системы</h2>${others.map(s=>row(r.link('ARCH',{system:s.id}),s.title!,s.id,undefined,undefined,s.kind))}`}`}`
 }
 
 export async function details(page:Snapshot,r:Route,d:Doc){
@@ -80,6 +80,6 @@ export async function details(page:Snapshot,r:Route,d:Doc){
     const field='/interactions/'+e.index
     const label=outgoing?html`<span data-field="${field}/label">${e.label}</span>${e.protocol&&html` · <span data-field="${field}/protocol">${e.protocol}</span>`}`
       :e.label+(e.protocol?' · '+e.protocol:'')
-    return row(r.link(other),names.get(other)||other,undefined,label,outgoing?'Исходящее':'Входящее')
+    return row(r.link(other),names.get(other)||other,other,label,outgoing?'Исходящее':'Входящее',all.find(n=>n.id===other)?.kind)
   })}`}`
 }

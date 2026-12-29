@@ -111,12 +111,13 @@ test('На узких экранах доступны меню, поиск и в
 
 test('Исчезновение или добавление одного поля сохраняет переходы к обеим редакциям',async({page,app})=>{
   app.diff=[
-    {id:'QST-001',fields:[{field:'resolved_by',after:'REQ-014'}]},
-    {id:'REQ-014',fields:[{field:'related_to',before:['UC-001']}]},
-    {id:'BRL-003',fields:[{field:'title',before:'Снятое правило'},{field:'rule',before:'До изменения'}]},
+    {id:'QST-001',op:'update',fields:[{field:'resolved_by',after:'REQ-014'}]},
+    {id:'REQ-014',op:'update',fields:[{field:'related_to',before:['UC-001']}]},
+    {id:'BRL-003',op:'delete',fields:[{field:'title',before:'Снятое правило'},{field:'rule',before:'До изменения'}]},
   ]
   await page.goto(host+'#diff?from=r1&to=r2')
-  await expect(page.locator('h2')).toHaveText(['QST-001','REQ-014','BRL-003 · удалено'])
+  await expect(page.locator('.change-line strong')).toHaveText(['BRL-003','REQ-014','QST-001'])
+  await expect(page.locator('.change-op')).toHaveText(['Удалено','Изменено','Изменено'])
   await expect(page.locator('.actions a')).toHaveCount(5)
 })
 

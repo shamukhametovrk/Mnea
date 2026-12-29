@@ -1,7 +1,7 @@
 import {query,type Proposal} from './api'
 import type {EventItem,Items,Snapshot} from './model'
 import {empty,html,icon,row,Route,tabs} from './ui'
-import {comparison,type Comparison} from './comparison'
+import {comparison,changeLine,type Comparison} from './comparison'
 
 function heading(selected:'history'|'proposal',ref?:string){
   return html`<h1>${ref?'История · '+ref:'Изменения'}</h1>
@@ -19,9 +19,9 @@ export async function timeline(page:Snapshot,r:Route){
   const snapshot=(rev:string)=>r.link(ref||'BRD',{at:rev})
   return html`${heading('history',ref)}
   ${!records.length&&empty('Нет сохранённых изменений.')}
-  ${records.map(({revision,parent,time,ids})=>html`<article class="event">
+  ${records.map(({revision,parent,time,ids,changes})=>html`<article class="event">
     <h3>${date.format(new Date(time))}</h3>
-    <div class="event-docs">${ids.map(id=>html`<a href="${r.link(id,{at:revision})}">${id}</a>`)}</div>
+    <div class="change-list">${changes?.length?changes.filter(c=>!c.id.startsWith('BR-')||!changes.some(other=>other.id==='BRD')).map(c=>html`<a class="change-line" href="${r.link(c.id,{at:c.op==='delete'&&parent?parent:revision})}">${changeLine(c)}${icon('next')}</a>`):ids.map(id=>row(r.link(id,{at:revision}),id,id))}</div>
     <div class="actions"><a href="${snapshot(revision)}">${icon('clock')} Открыть редакцию</a>
       ${parent&&html`<a href="${r.link('diff',{from:parent,to:revision,ref})}">${icon('diff')} Сравнить с предыдущей</a>`}
       ${revision!==page.revision&&html`<a href="${r.link('diff',{from:revision,to:page.revision,ref})}">Сравнить с текущей</a>`}

@@ -11,6 +11,7 @@ import {Snapshot,type Hit,type Items,type Term} from './model'
 import {html,icon,validId,idGroup,Route,sections,tabs,row,empty,type Markup,type Icon} from './ui'
 import {documentPage,related,addTermLinks} from './docs'
 import {timeline,differences,proposed} from './history'
+import {mountComparison} from './comparison'
 import {hitLink,highlight} from './passage'
 
 interface Screen {body:Markup; source?:string; terms?:Term[]; file?:{asset:Asset;name:string}}
@@ -74,7 +75,7 @@ async function results(page:Snapshot,r:Route){
       </select></label></div>`}
     ${r.path==='QST'&&tabs([['open','Открытые'],['resolved','Решённые'],['withdrawn','Снятые'],['','Все']].map(([s,name])=>({name,url:r.change({state:s,cursor:undefined}),selected:s===(state||'')})))}
     ${!found.items.length&&empty(isSearch?'Совпадений нет. Попробуйте другие слова.':state==='open'?'Нет открытых вопросов.':'В этом разделе пока нет материалов.')}
-    <div class="rows">${found.items.map(item=>row(hitLink(r,item,page.revision),item.title,item.id,isSearch?item.snippet:undefined))}</div>
+    <div class="rows">${found.items.map(item=>row(hitLink(r,item,page.revision),item.title,item.id,isSearch?item.snippet:undefined,undefined,item.kind))}</div>
     ${more&&row(r.change({at:page.preview?undefined:page.revision,cursor:more}),'Следующая страница')}`
 }
 
@@ -146,7 +147,7 @@ async function refresh(){
     const match=highlight(content,r,screen.source,sourceAsset?.encoding==='utf8'?sourceAsset.content:undefined)
     const scroll=shown===key?window.scrollY:positions.get(key)||0
     navigation(r,status.data)
-    if(shown===key){
+    if(shown===key&&!article.querySelector('.comparison')){
       const previous=main.querySelectorAll('details')
       article.querySelectorAll('details').forEach((detail,index)=>{
         const old=previous[index]
@@ -155,6 +156,7 @@ async function refresh(){
     }
     tip.hidden=true
     main.replaceChildren(article)
+    mountComparison(main)
     mountGraphic(main,key)
     if(screen.file){
       const {asset,name}=screen.file
@@ -230,23 +232,12 @@ side.querySelector('form')!.onsubmit=e=>{
   input.blur()
 }
 main.addEventListener('change',e=>{
-  if(e.target instanceof HTMLInputElement&&e.target.id==='requirements-only'){
-    const active=e.target.checked
-    main.querySelectorAll<HTMLElement>('[data-requirement]').forEach(el=>el.hidden=active&&el.dataset.requirement!=='true')
-    return
-  }
+
   if(e.target instanceof HTMLSelectElement&&e.target.id==='filter'){
     location.hash=new Route().change({type:e.target.value,cursor:undefined})
   }
 })
-main.addEventListener('click',e=>{
-  const link=e.target instanceof Element?e.target.closest<HTMLButtonElement>('[data-change]'):null
-  if(link){
-    const heading=document.getElementById('difference-'+link.dataset.change)
-    heading?.focus({preventScroll:true})
-    heading?.scrollIntoView({block:'start'})
-  }
-})
+
 menu.onclick=()=>toggleMenu(!side.classList.contains('open'))
 side.addEventListener('click',e=>{if(e.target instanceof Element&&e.target.closest('a'))toggleMenu(false)})
 const tip=document.createElement('div')

@@ -1,7 +1,7 @@
 import {
   BookOpen, FileText, Workflow, ListChecks, Network, LibraryBig, BookMarked, MessageCircleQuestion,
   History, FileCode2, Scale, Search, ArrowRight, ChevronRight, ArrowLeft, Menu, X, Clock, CircleUserRound,
-  Box, PanelsTopLeft, ZoomIn, ZoomOut, Maximize2, Download, ArrowUpRight, GitCompareArrows, type IconNode
+  Box, PanelsTopLeft, ZoomIn, ZoomOut, Maximize2, Download, ArrowUpRight, GitCompareArrows, Gauge, Database, Plug, LockKeyhole, PencilRuler, ChartNetwork, Braces, FilePlus, FileMinus, FilePenLine, RotateCcw, type IconNode
 } from 'lucide'
 import type {Flags} from './api'
 
@@ -10,6 +10,8 @@ export const icons = {
   BRL:Scale, SRC:FileText, GUIDE:BookMarked, QST:MessageCircleQuestion, history:History, search:Search, arrow:ArrowRight,
   next:ChevronRight, back:ArrowLeft, menu:Menu, close:X, clock:Clock, person:CircleUserRound, system:PanelsTopLeft,
   container:Box, bigger:ZoomIn, smaller:ZoomOut, fit:Maximize2, download:Download, external:ArrowUpRight, diff:GitCompareArrows,
+  quality:Gauge,data:Database,interface:Plug,constraint:LockKeyhole,mockup:PencilRuler,diagram:ChartNetwork,contract:Braces,
+  create:FilePlus,delete:FileMinus,update:FilePenLine,restore:RotateCcw,
 }
 export type Icon=keyof typeof icons
 export const sections:Partial<Record<Icon,string>>={
@@ -61,10 +63,30 @@ export class Route {
   change(flags:Flags={}) {return this.link(this.path,{...Object.fromEntries(this.params),...flags})}
   section(group:string) {return this.link(group,group==='QST'?{state:'open'}:{})}
 }
-export function row(url:string,title:string,id?:string,snippet?:string|Markup,meta?:string) {
-  return html`<a class="row" href="${url}"><span>${id&&html`<small>${id}</small>`}<strong>${title}</strong>
+const materialTypes:Record<string,[string,Icon]>={
+  BRD:['BRD','BRD'],BR:['Бизнес-требование','BR'],BRL:['Бизнес-правило','BRL'],UC:['Use Case','UC'],
+  functional:['FR · Функции','REQ'],quality:['NFR · Качество','quality'],data:['Данные','data'],
+  interface:['Интерфейс','interface'],constraint:['Ограничение','constraint'],REQ:['Требование','REQ'],
+  TERM:['Термин','TERM'],SRC:['Источник','SRC'],GUIDE:['Инструкция','GUIDE'],QST:['Вопрос','QST'],
+  person:['Участник','person'],system:['Система','system'],container:['Контейнер','container'],ARCH:['Архитектура','ARCH'],
+  mockup:['Макет','mockup'],diagram:['Диаграмма','diagram'],contract:['Контракт','contract'],ART:['Артефакт','ART']
+}
+export function materialType(id:string,kind?:string){
+  const family=idGroup(id)
+  const key=family==='ART'&&kind&&['sequence','activity','state','class','er'].includes(kind)?'diagram':
+            family==='ART'&&(kind==='openapi'||kind==='asyncapi')?'contract':
+            kind&&Object.hasOwn(materialTypes,kind)?kind:family
+  const [name,mark]=Object.hasOwn(materialTypes,key)?materialTypes[key]:['Материал','BR' as Icon]
+  return {key,family,name,mark,order:Object.keys(materialTypes).indexOf(key)}
+}
+export function kindBadge(id:string,kind?:string){
+  const {name,mark,family}=materialType(id,kind)
+  return html`<span class="material material-${family}">${icon(mark)}${name}</span>`
+}
+export function row(url:string,title:string,id?:string,snippet?:string|Markup,meta?:string,kind?:string) {
+  return html`<a class="row" href="${url}">${id&&kindBadge(id,kind)}<span class="row-text"><strong>${title}</strong>
     ${snippet&&snippet!==title&&html`<span class="snippet">${snippet}</span>`}</span>
-    ${meta&&html`<small>${meta}</small>`}${icon('next')}</a>`
+    ${meta&&html`<small>${meta}</small>`}${id&&html`<small class="item-id">${id}</small>`}${icon('next')}</a>`
 }
 export function tabs(items:{name:string,url:string,selected:boolean}[]) {
   return html`<nav class="tabs">${items.map(item=>html`<a href="${item.url}" aria-current="${item.selected?'page':'false'}">${item.name}</a>`)}</nav>`

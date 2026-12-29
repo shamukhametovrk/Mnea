@@ -15,17 +15,24 @@ export interface Doc {
 export interface Entry {record:Doc; terms?:Term[]; state?:string; asset?:Metadata}
 export interface Asset {id:string; content:string; encoding:'utf8'|'base64'}
 export interface Hit {
-  id:string;title:string;snippet:string;reason:string;more_matches?:boolean
+  id:string;kind?:string;title:string;snippet:string;reason:string;more_matches?:boolean
   location?:{field:string;line:number;column:number;length:number;file?:string;section?:string}
 }
 export interface Graph {
-  nodes:{id:string;title:string;depth:number}[]
+  nodes:{id:string;kind?:string;title:string;depth:number}[]
   edges:{source:string;field:string;target:string}[]
 }
-export interface EventItem {revision:string;parent:string|null;time:string;ids:string[]}
+export interface EventItem {revision:string;parent:string|null;time:string;ids:string[]; changes?:ChangeSummary[]}
 export interface Items<T> {items:T[];next_cursor?:string}
 export interface Delta<T> {before?:T; after?:T}
-export interface Change {id:string;fields:(Delta<unknown>&{field:string})[];asset?:Delta<Metadata>}
+export interface Material {id:string;type?:string;kind?:string;title:string}
+export type ChangeAction='create'|'update'|'delete'|'restore'
+export interface ChangeSummary {
+  id:string; key?:string; op:ChangeAction
+  before_item?:Material|null; after_item?:Material|null
+  before?:Material|null; after?:Material|null
+}
+export interface Change extends ChangeSummary {fields:(Delta<unknown>&{field:string})[];asset?:Delta<Metadata>}
 
 export class Snapshot {
   constructor(readonly revision:string, readonly signal:AbortSignal,readonly preview=false){}

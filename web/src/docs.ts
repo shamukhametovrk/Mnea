@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify'
 import {marked} from 'marked'
 import type {Doc,Entry,Graph,Items,Snapshot,Term} from './model'
-import {externalLink,html,idGroup,icon,kinds,Markup,row,Route,sections,trusted,validId} from './ui'
+import {externalLink,html,idGroup,icon,kindBadge,kinds,Markup,row,Route,sections,trusted,validId} from './ui'
 
 // The Markdown parser never emits images or raw HTML. Only deliberate user clicks may leave the reader.
 export function markdown(src:string, route:Route){
@@ -48,7 +48,7 @@ export function addTermLinks(container:HTMLElement,terms:Term[],route:Route){
   const nodes:Text[]=[]
   while(walker.nextNode()) {
     const t=walker.currentNode as Text
-    if(!t.parentElement?.closest('a,button,code,pre,svg,small,details,.graphic,.term-tip')) nodes.push(t)
+    if(!t.parentElement?.closest('a,button,code,pre,svg,small,details,.graphic,.term-tip,.material')) nodes.push(t)
   }
   for(const n of nodes){
     const text=n.data
@@ -93,7 +93,8 @@ export function textOf(d:Doc,route:Route){
   const link=d.url&&externalLink(d.url)
   const narrative=(['statement','rule','definition','description'] as const).find(key=>d[key])
   return html`${title&&html`<h1 data-field="${d.title?'/title':'/question'}">${title}</h1>`}
-    ${d.kind&&html`<small class="kind">${kinds[d.kind]}${d.technology&&html` · <span data-field="/technology">${d.technology}</span>`}</small>`}
+    ${d.kind&&d.id.startsWith('ART-')&&!['mockup','other'].includes(d.kind)&&html`<small class="kind">${kinds[d.kind]}</small>`}
+    ${d.technology&&html`<small class="kind" data-field="/technology">${d.technology}</small>`}
     ${narrative&&html`<p class="article-text" data-field="/${narrative}">${d[narrative]}</p>`}
     ${d.aliases?.length&&html`<p class="muted">Также называют ${d.aliases.map((alias,i)=>html`${i?', ':''}«<span data-field="/aliases/${i}">${alias}</span>»`)}</p>`}
     ${link&&html`<p><a href="${link}" target="_blank" rel="noopener noreferrer">Открыть оригинал ${icon('external')}</a></p>`}
@@ -123,7 +124,7 @@ async function containerMaterials(page:Snapshot,route:Route,nodes:Graph['nodes']
   }
   const order=new Set(['Требования','Макеты','Диаграммы','Контракты','Инструкции',...groups.keys()])
   return html`${[...order].filter(name=>groups.has(name)).map(name=>
-    html`<h2>${name}</h2>${groups.get(name)!.map(n=>row(route.link(n.id),n.title,n.id))}`)}`
+    html`<h2>${name}</h2>${groups.get(name)!.map(n=>row(route.link(n.id),n.title,n.id,undefined,undefined,n.kind||artifacts.get(n.id)))}`)}`
 }
 
 export async function related(d:Doc,g:Graph,route:Route,page:Snapshot){
@@ -135,13 +136,13 @@ export async function related(d:Doc,g:Graph,route:Route,page:Snapshot){
   const direct=new Set(edges.flatMap(e=>e.source===d.id?[e.target]:e.target===d.id?[e.source]:[]))
   const references=nodes.filter(n=>n.id!==basis&&direct.has(n.id))
   if(d.kind==='container')return containerMaterials(page,route,references)
-  return html`${basis&&html`<h2>${d.resolved_by?'Основание решения':'Причина снятия'}</h2>${row(route.link(basis),name(basis),basis)}`}
-    ${references.length>0&&html`<h2>Связанные материалы</h2>${references.map(n=>row(route.link(n.id),n.title,n.id))}`}`
+  return html`${basis&&html`<h2>${d.resolved_by?'Основание решения':'Причина снятия'}</h2>${row(route.link(basis),name(basis),basis,undefined,undefined,nodes.find(n=>n.id===basis)?.kind)}`}
+    ${references.length>0&&html`<h2>Связанные материалы</h2>${references.map(n=>row(route.link(n.id),n.title,n.id,undefined,undefined,n.kind))}`}`
 }
 
 async function mentions(page:Snapshot,route:Route) {
-  const {mentions}=await page.read<{mentions:{id:string;match:string;snippet:string}[]}>('trace',[route.path],{mentions:'true'})
-  return mentions.length?html`<h2>Упоминания</h2>${mentions.map(m=>row(route.link(m.id),m.match,m.id,m.snippet))}`:undefined
+  const {mentions}=await page.read<{mentions:{id:string;kind?:string;match:string;snippet:string}[]}>('trace',[route.path],{mentions:'true'})
+  return mentions.length?html`<h2>Упоминания</h2>${mentions.map(m=>row(route.link(m.id),m.match,m.id,m.snippet,undefined,m.kind))}`:undefined
 }
 
 export async function documentPage(page:Snapshot,route:Route){
@@ -150,5 +151,5 @@ export async function documentPage(page:Snapshot,route:Route){
   const [entry]=(await page.read<Items<Entry & {context:Graph}>>('show',[id],{context:'true'})).items
   const {record:d,context:graph}=entry
   const extra=group==='TERM'?await mentions(page,route):undefined
-  return {entry,graph,body:html`${entry.state&&html`<small>${kinds[entry.state]}</small>`}${textOf(d,route)}${extra}`}
+  return {entry,graph,body:html`<div class="document-type">${kindBadge(d.id,d.kind)}${entry.state&&html`<small>${kinds[entry.state]}</small>`}</div>${textOf(d,route)}${extra}`}
 }
