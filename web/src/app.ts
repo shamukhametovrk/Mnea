@@ -1,0 +1,202 @@
+import './base.css'
+import './ui.css'
+import {query,ServerError,type Status} from './api'
+import {Snapshot,type Hit,type Items,type Term} from './model'
+import {html,icon,validId,idGroup,Route,sections,tabs,row,empty,type Markup,type Icon} from './ui'
+import {documentPage,related,addTermLinks} from './docs'
+import {timeline,differences} from './history'
+
+interface Screen {body:Markup; terms?:Term[]}
+const main=document.querySelector('main')!
+const side=document.createElement('aside')
+const notice=document.createElement('div')
+notice.id='notice'
+notice.hidden=true
+notice.setAttribute('role','status')
+side.innerHTML=html`<a class="logo" href="#BRD">docs</a>
+  <button class="menu" aria-label="Открыть меню" aria-expanded="false">${icon('menu')}</button>
+  <form role="search"><label>${icon('search')}<input type="search" placeholder="Поиск" aria-label="Поиск" autocomplete="off"></label></form>
+  <nav aria-label="Документация"></nav>`.value
+main.before(side)
+main.after(notice)
+const input=side.querySelector('input')!
+const menu=side.querySelector('button')!
+const nav=side.querySelector('nav')!
+
+function selected(r:Route){
+  if(r.path==='diff')return 'history'
+  if(r.path==='BR'||idGroup(r.path)==='BR')return 'BRD'
+  return idGroup(r.path)
+}
+function navigation(r:Route,current:Status){
+  nav.innerHTML=html`${Object.entries(sections).map(([id,label])=>html`<a href="${id==='history'?r.link('history',{at:undefined}):r.section(id)}" aria-current="${id===selected(r)?'page':'false'}">
+    ${icon(id as Icon)}${label}${id==='QST'&&!r.get('at')&&current.open_questions>0&&html`<span>${current.open_questions}</span>`}</a>`)}`.value
+  const logo=side.querySelector('a')!
+  logo.href=r.link('BRD')
+}
+function header(r:Route){
+  const group=selected(r)
+  const label=sections[group]
+  const isDoc=validId(r.path)
+  const at=r.get('at')
+  const back=r.path==='diff'?r.link('history',{ref:r.get('ref')}):r.path==='history'&&r.get('ref')?r.link(r.get('ref')!):undefined
+  return html`<div class="toolbar">
+    <div class="crumbs">${back&&html`<a href="${back}">${icon('back')} ${r.path==='diff'?'История':'К документу'}</a>`}
+    ${isDoc&&r.path!=='BRD'&&html`<a href="${r.section(group)}">${label}</a> ${icon('next')} ${r.path}`}
+    ${r.path==='BRD'&&'Описание проекта'}
+    ${at&&html`<a class="pin" href="${r.change({at:undefined,cursor:undefined})}" title="Открыть текущую редакцию">Прошлая редакция ${icon('close')}</a>`}</div>
+    ${isDoc&&html`<a class="history" href="${r.link('history',{ref:r.path,at:undefined})}">${icon('clock')} История</a>`}
+  </div>`
+}
+async function results(page:Snapshot,r:Route){
+  const isSearch=r.path==='search'
+  const q=r.get('q')
+  const type=isSearch?r.get('type'):r.path
+  const state=r.get('state')
+  const found=await page.read<Items<Hit>>('find',q?[q]:[],{type,state,cursor:r.get('cursor')})
+  const more=found.next_cursor
+  const title=isSearch?'Поиск':sections[idGroup(r.path)]
+  return html`<h1>${title}</h1>
+    ${isSearch&&html`<div class="filters"><label>Раздел
+      <select id="filter">
+        <option value="">Все</option>
+        ${Object.entries(sections).filter(([s])=>s!=='history').map(([s,title])=>html`<option value="${s}" ${s===type?'selected':''}>${title}</option>`)}
+        <option value="BR" ${type==='BR'?'selected':''}>Бизнес-требования</option>
+      </select></label></div>`}
+    ${r.path==='QST'&&tabs([['open','Открытые'],['resolved','Решённые'],['withdrawn','Снятые'],['','Все']].map(([s,name])=>({name,url:r.change({state:s,cursor:undefined}),selected:s===(state||'')})))}
+    ${!found.items.length&&empty(isSearch?'Совпадений нет. Попробуйте другие слова.':state==='open'?'Нет открытых вопросов.':'В этом разделе пока нет материалов.')}
+    <div class="rows">${found.items.map(item=>row(r.link(item.id),item.title,item.id,isSearch?item.snippet:undefined))}</div>
+    ${more&&row(r.change({at:page.revision,cursor:more}),'Следующая страница')}`
+}
+
+async function render(page:Snapshot,r:Route):Promise<Screen>{
+  if(r.path==='history')return {body:await timeline(page,r)}
+  if(r.path==='diff')return {body:await differences(page,r)}
+  if(r.path==='search'||(r.path!=='BRD'&&Object.hasOwn(sections,r.path)))return {body:await results(page,r)}
+  if(!validId(r.path))return {body:html`<h1>Нет такой страницы</h1>${row(r.link('BRD'),'О проекте')}`}
+  try {
+    const {entry,graph,body}=await documentPage(page,r)
+    return {body:html`${body}${related(entry.record,graph,r)}`,terms:entry.terms}
+  } catch(error) {
+    if(error instanceof ServerError && error.code==='NOT_FOUND'){
+      return {body:html`<h1>Документ недоступен</h1><p>В этой редакции нет записи ${r.path}.</p>
+        ${row(r.link('history',{ref:r.path,at:undefined}),'Посмотреть историю')}`}
+    }
+    throw error
+  }
+}
+
+let etag:string|undefined
+let request:AbortController|undefined
+let timer=0
+let shown=''
+let pending=true
+const positions=new Map<string,number>()
+history.scrollRestoration='manual'
+window.addEventListener('scroll',()=>{if(shown)positions.set(shown,window.scrollY)},{passive:true})
+
+async function refresh(){
+  if(document.hidden||request)return
+  const controller=new AbortController()
+  const signal=controller.signal
+  request=controller
+  const r=new Route()
+  const key=location.href
+  const pinned=r.get('at')
+  let repeat=!pinned
+  const busy=window.setTimeout(()=>{if(!shown||pending)main.setAttribute('aria-busy','true')},260)
+  try {
+    const status=await query<Status>('status',[],{},signal,pending?undefined:etag)
+    if(!status){
+      notice.hidden=true
+      return
+    }
+    const snap=new Snapshot(pinned||status.revision,signal)
+    const screen=await render(snap,r)
+    if(key!==location.href||signal.aborted)return
+    const article=document.createElement('div')
+    article.className='page'
+    article.innerHTML=html`${header(r)}<div class="content">${screen.body}</div>`.value
+    if(screen.terms?.length)addTermLinks(article.querySelector('.content')!,screen.terms,r)
+    const scroll=shown===key?window.scrollY:positions.get(key)||0
+    navigation(r,status.data)
+    main.replaceChildren(article)
+    main.setAttribute('aria-busy','false')
+    document.title=(main.querySelector('h1')?.textContent||'Документация')+' · docs'
+    etag=status.etag
+    shown=key
+    pending=false
+    notice.hidden=true
+    window.scrollTo(0,scroll)
+  } catch(error) {
+    if(!signal.aborted) {
+      repeat=true
+      notice.textContent=error instanceof ServerError?'Не удалось открыть материал. Проверьте адрес.':'Нет связи с проектом. Проверьте, запущен ли docs view.'
+      notice.hidden=false
+      if(!shown) {
+        main.innerHTML=html`<div class="page">${row('#BRD','О проекте')}</div>`.value
+        main.setAttribute('aria-busy','false')
+      }
+    }
+  } finally {
+    clearTimeout(busy)
+    if(request===controller){
+      request=undefined
+      if(repeat)timer=window.setTimeout(refresh,1000)
+    }
+  }
+}
+function resume(){
+  clearTimeout(timer)
+  request?.abort()
+  request=undefined
+  void refresh()
+}
+function toggleMenu(open:boolean){
+  side.classList.toggle('open',open)
+  menu.setAttribute('aria-expanded',String(open))
+  menu.setAttribute('aria-label',open?'Закрыть меню':'Открыть меню')
+  menu.innerHTML=icon(open?'close':'menu').value
+}
+function go(){
+  toggleMenu(false)
+  pending=true
+  input.value=new Route().get('q')||''
+  resume()
+}
+side.querySelector('form')!.onsubmit=e=>{
+  e.preventDefault()
+  const r=new Route()
+  location.hash=r.link('search',{q:input.value.trim(),type:r.path==='search'?r.get('type'):undefined})
+  input.blur()
+}
+main.addEventListener('change',e=>{
+  if(e.target instanceof HTMLSelectElement&&e.target.id==='filter'){
+    location.hash=new Route().change({type:e.target.value,cursor:undefined})
+  }
+})
+menu.onclick=()=>toggleMenu(!side.classList.contains('open'))
+side.addEventListener('click',e=>{if(e.target instanceof Element&&e.target.closest('a'))toggleMenu(false)})
+const tip=document.createElement('div')
+tip.className='term-tip'
+tip.hidden=true
+tip.setAttribute('role','tooltip')
+document.body.append(tip)
+function showDefinition(event:Event){
+  if(!(event.target instanceof HTMLElement)||!event.target.dataset.definition)return
+  tip.textContent=event.target.dataset.definition
+  tip.hidden=false
+  const pos=event.target.getBoundingClientRect()
+  tip.style.left=Math.max(8,Math.min(pos.left,innerWidth-tip.offsetWidth-8))+'px'
+  tip.style.top=Math.max(8,pos.bottom+tip.offsetHeight+10<innerHeight?pos.bottom+8:pos.top-tip.offsetHeight-8)+'px'
+}
+for(const name of ['mouseover','focusin'])main.addEventListener(name,showDefinition)
+for(const name of ['mouseout','focusout','hashchange','scroll','resize'])window.addEventListener(name,()=>tip.hidden=true)
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){toggleMenu(false);tip.hidden=true}
+  if(e.key==='/'&&e.target!==input&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();input.focus()}
+})
+window.addEventListener('hashchange',go)
+document.addEventListener('visibilitychange',resume)
+window.addEventListener('online',resume)
+go()

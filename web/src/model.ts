@@ -1,0 +1,52 @@
+import { query, type Flags } from './api'
+
+export interface Term { id:string; match:string; title:string; definition:string }
+export type Metadata = { file:string; bytes:number; sha256:string }
+export interface Doc {
+  id:string; title?:string; question?:string; description?:string; kind?:string; body?:string
+  technology?:string; system?:string; interactions?:{target:string;label:string;protocol?:string}[]
+  statement?:string; rule?:string; definition?:string; aliases?:string[]
+  acceptance_criteria?:{given:string;when:string;then:string}[]
+  goal?:string; actor?:string; preconditions?:string[]; postconditions?:string[]
+  main_flow?:{id:string;action:string}[]
+  alternatives?:{condition:string;steps:string[];before_step:string;resume_at:string}[]
+  resolved_by?:string; withdrawn_by?:string; related_to?:string[]; file?:string; url?:string
+}
+export interface Entry {record:Doc; terms?:Term[]; state?:string; asset?:Metadata}
+export interface Asset {id:string; content:string; encoding:'utf8'|'base64'}
+export interface Hit {id:string;title:string;snippet:string;reason:string}
+export interface Graph {
+  nodes:{id:string;title:string;depth:number}[]
+  edges:{source:string;field:string;target:string}[]
+}
+export interface EventItem {revision:string;parent:string|null;time:string;ids:string[]}
+export interface Items<T> {items:T[];next_cursor?:string}
+export interface Delta<T> {before?:T; after?:T}
+export interface Change {id:string;fields:(Delta<unknown>&{field:string})[];asset?:Delta<Metadata>}
+
+export class Snapshot {
+  constructor(readonly revision:string, readonly signal:AbortSignal){}
+  async read<T>(cmd:string, args:string[]=[], flags:Flags={}) {
+    const reply=await query<T>(cmd,args,{...flags,at:this.revision},this.signal)
+    if(!reply || reply.revision!==this.revision) throw Error('Changed snapshot')
+    return reply.data
+  }
+  async entries(...ids:string[]) {
+    if(!ids.length) return []
+    const entries:Entry[]=[]
+    for(let start=0;start<ids.length;start+=75){
+      entries.push(...(await this.read<Items<Entry>>('show',ids.slice(start,start+75))).items)
+    }
+    return entries
+  }
+  async all(type:string) {
+    const ids:string[]=[]
+    let cursor:string|undefined
+    do{
+      const result:Items<Hit>=await this.read('find',[],{type,limit:'100',cursor})
+      ids.push(...result.items.map(item=>item.id))
+      cursor=result.next_cursor
+    }while(cursor)
+    return (await this.entries(...ids)).map(item=>item.record)
+  }
+}
