@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -30,11 +31,22 @@ def tree(path):
 class Harness(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="mnea-")
-        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(self.cleanup_project)
         self.root = Path(self.tmp.name) / "Личные заметки"
         self.root.mkdir()
         self.agents = self.root / "AGENTS.md"
         self.db = self.root / ".docs" / "project.sqlite"
+
+    def cleanup_project(self):
+        # On Windows the last mapped executable can be released just after wait().
+        deadline = time.monotonic() + 3
+        while True:
+            try:
+                return self.tmp.cleanup()
+            except PermissionError as exc:
+                if os.name != "nt" or time.monotonic() >= deadline or not str(exc.filename).endswith(".exe"):
+                    raise
+                time.sleep(0.1)
 
     def invoke(self, *args, cwd=None, stdin=b"", timeout=20):
         if not isinstance(stdin, bytes):
