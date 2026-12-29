@@ -167,9 +167,9 @@ func (r *request) readData() M {
 	default:
 		usage("Неизвестная операция чтения.")
 	}
-	if r.workspaceProject != "" || r.has("version") || r.browser && !r.has("asset") {
+	if r.workspaceProject != "" || r.has("version") || r.preview && !r.has("asset") {
 		data["snapshot"] = r.address()
-	} else if r.cmd == "trace" || r.cmd == "show" {
+	} else if !r.browser && (r.cmd == "trace" || r.cmd == "show") {
 		// Preserve the v1 CLI graph shape and identical original bytes across revisions.
 		clean := func(g M) {
 			for _, n := range rowsOf(g["nodes"]) {

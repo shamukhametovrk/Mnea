@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$Output, [switch]$SkipWebBuild)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).ProviderPath
@@ -65,8 +65,17 @@ try {
     $mockup = $mockup.Replace('ARCH-003',$aliases['arch_003']).Replace('REQ-014',$aliases['req_014'])
     $proposal = $mockup | & $exe plan - --root $demo --json | ConvertFrom-Json
     Confirm-BuildResult
-    & $exe apply $proposal.data.plan --root $demo --json
+    $sample = & $exe apply $proposal.data.plan --root $demo --json | ConvertFrom-Json
     Confirm-BuildResult
+    # The review is visible only in the demo queue until the owner accepts it.
+    $pending = Get-Content -LiteralPath spec/review/demo-review.json -Encoding UTF8 -Raw
+    $pending = $pending.Replace('r_from_status',$sample.revision).Replace('ART_MOCKUP',$proposal.data.assigned[0].id)
+    $pending = $pending.Replace('ARCH_WEB',$aliases['arch_003']).Replace('REQ_MOVE',$aliases['req_014'])
+    $package = $pending | & $exe plan - --root $demo --json | ConvertFrom-Json
+    Confirm-BuildResult
+    $review = & $exe review submit $package.data.plan --title 'Закрепление карточек на холсте' --key demo-review --root $demo --json | ConvertFrom-Json
+    Confirm-BuildResult
+    if ($review.data.state -ne 'open') { throw 'Incomplete review example' }
     $check = & $exe check --root $demo --json | ConvertFrom-Json
     Confirm-BuildResult
     if ($check.data.records -ne 15 -or $check.data.links -ne 16) { throw 'Incomplete sample project' }
